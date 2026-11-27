@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="description" content="釣行の記録、釣果の管理、潮汐情報の自動取得ができるPWAアプリケーション" />
-  <link rel="manifest" href="./manifest.json?v=4.1.2">
+  <link rel="manifest" href="./manifest.json?v=4.1.3">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" type="image/png" href="./icon-192.png" sizes="192x192">
   <link rel="icon" type="image/png" href="./icon-512.png" sizes="512x512">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Fishing Log">
-  <!-- ★Version: 4.1.2 - 2026-10-19 -->
-  <!-- ★Updates: ルアーピッカータップ導線短縮、検索フィルター適用ロジック改善、離脱時フィルターリセット -->
-  <title>Fishing Log V4.1.2（PWAフロント / コンパクトUI）</title>
+  <!-- ★Version: 4.1.3 - 2026-11-27 -->
+  <!-- ★Updates: 日時入力をカレンダーと時分ホイールのセレクタに統一 -->
+  <title>Fishing Log V4.1.3（PWAフロント / コンパクトUI）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,6 +23,26 @@
     /* ★追加：入力フォーム自動ズーム抑制 */
     input, textarea, select {
       font-size: 16px !important;
+    }
+
+    .date-time-wheel {
+      box-sizing: border-box;
+      height: 120px;
+      padding: 40px 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scroll-snap-type: y mandatory;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .date-time-wheel::-webkit-scrollbar {
+      display: none;
+    }
+
+    .date-time-wheel [role="option"] {
+      height: 40px;
+      scroll-snap-align: center;
     }
 
     /* iOS Safari: topic time input clipping workaround */
@@ -884,7 +904,7 @@
         </div>
         <h1 class="absolute left-1/2 -translate-x-1/2 text-center text-[25px] font-bold whitespace-nowrap pointer-events-none">Fishing Log</h1>
         <div class="shrink-0 text-xs text-slate-500 font-semibold">
-          <span id="versionInfo">V4.1.2</span>
+          <span id="versionInfo">V4.1.3</span>
         </div>
       </div>
     </div>
@@ -903,13 +923,13 @@
         <div class="border-b border-slate-700 pb-4">
           <h4 class="text-sm font-semibold text-slate-300 mb-3">釣行情報</h4>
           
-          <label class="block mb-3"><span class="text-sm text-slate-300">開始日時</span>
-            <input id="editTripStarted" type="text" placeholder="yyyy/mm/dd hh:mm" maxlength="16" inputmode="numeric" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
-          </label>
+          <div class="block mb-3"><span class="text-sm text-slate-300">開始日時</span>
+            <div id="editTripStarted" role="group" aria-label="開始日時" class="mt-1"></div>
+          </div>
           
-          <label class="block mb-3"><span class="text-sm text-slate-300">終了日時</span>
-            <input id="editTripEnded" type="text" placeholder="yyyy/mm/dd hh:mm" maxlength="16" inputmode="numeric" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
-          </label>
+          <div class="block mb-3"><span class="text-sm text-slate-300">終了日時</span>
+            <div id="editTripEnded" role="group" aria-label="終了日時" class="mt-1"></div>
+          </div>
           
           <div class="mb-3 rounded-xl border border-slate-700 bg-slate-950 p-3">
             <div class="text-sm text-slate-300 mb-1">釣り場所</div>
@@ -996,9 +1016,9 @@
           </div>
           
           <div class="space-y-2 max-h-80 overflow-auto">
-            <label class="block"><span class="text-xs text-slate-400">日時</span>
-              <input id="editFormCatchTime" type="text" placeholder="yyyy/mm/dd hh:mm" maxlength="16" inputmode="numeric" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm" />
-            </label>
+            <div class="block"><span class="text-xs text-slate-400">日時</span>
+              <div id="editFormCatchTime" role="group" aria-label="釣果日時" class="mt-1"></div>
+            </div>
             
             <label class="block"><span class="text-xs text-slate-400">魚種</span>
               <input id="editFormCatchSpecies" type="text" placeholder="例：ヒラメ" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm" />
@@ -1724,12 +1744,12 @@
         <button id="btnCloseTripModal" class="text-slate-400 hover:text-slate-200">×</button>
       </div>
       <div class="space-y-3">
-        <label class="block"><span class="text-sm text-slate-300">開始年月（空ならEXIFから補完）</span>
-          <select id="inpTripStart" class="mt-1 w-full h-10 text-sm bg-slate-950 border border-slate-700 rounded-xl px-3 py-2"></select>
-        </label>
-        <label class="block"><span class="text-sm text-slate-300">終了年月（未入力の場合、終了時に再確認）</span>
-          <select id="inpTripEnd" class="mt-1 w-full h-10 text-sm bg-slate-950 border border-slate-700 rounded-xl px-3 py-2"></select>
-        </label>
+        <div class="block"><span class="text-sm text-slate-300">開始日時（空ならEXIFから補完）</span>
+          <div id="inpTripStart" role="group" aria-label="開始日時" class="mt-1"></div>
+        </div>
+        <div class="block"><span class="text-sm text-slate-300">終了日時（未入力の場合、終了時に再確認）</span>
+          <div id="inpTripEnd" role="group" aria-label="終了日時" class="mt-1"></div>
+        </div>
         <!-- ★追加：マップから港選択ボタン（常時表示） -->
         <button type="button" onclick="(async () => { await openMapModalForManualTrip(parseFloat(inpTripLat.value) || 34.6165, parseFloat(inpTripLng.value) || 135.0224, (port) => { inpTripLat.value = port.lat; inpTripLng.value = port.lon; }); })()" class="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition flex items-center justify-center gap-2">
           📍 マップから港を選択
@@ -2448,44 +2468,271 @@
       return timestamp;
     }
 
-    function formatDigitsForNumericDatetime(digits){
-      if (!digits) return '';
-      const y  = digits.slice(0, 4);
-      const mo = digits.slice(4, 6);
-      const d  = digits.slice(6, 8);
-      const hh = digits.slice(8, 10);
-      const mm = digits.slice(10, 12);
-
-      let formatted = y;
-      if (mo) formatted += '/' + mo;
-      if (d)  formatted += '/' + d;
-      if (hh) formatted += ' ' + hh;
-      if (mm) formatted += ':' + mm;
-      return formatted;
+    function initDateTimeSelector(group){
+      const label = group.getAttribute('aria-label') || '日時';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.part = 'trigger';
+      button.setAttribute('aria-label', `${label}を選択`);
+      button.setAttribute('aria-haspopup', 'dialog');
+      button.className = 'w-full min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-left text-sm';
+      button.textContent = '日付と時刻を選択';
+      button.addEventListener('click', () => openDateTimePicker(group));
+      group.replaceChildren(button);
+      group.dataset.dateTimeValue = '';
     }
 
-    function applyNumericDatetimeMask(input){
-      if (!input) return;
-      const handler = () => {
-        const digits = input.value.replace(/\D/g, '').slice(0, 12);
-        if (!digits) {
-          if (input.value) input.value = '';
+    function getDateTimeSelectorValue(group){
+      return group.dataset.dateTimeValue || '';
+    }
+
+    function setDateTimeSelectorValue(group, value){
+      const raw = String(value || '');
+      group.dataset.dateTimeValue = raw;
+      const button = group.querySelector('[data-part="trigger"]');
+      button.textContent = raw || '日付と時刻を選択';
+      button.setAttribute('aria-label', `${group.getAttribute('aria-label') || '日時'}: ${raw || '未設定'}、選択`);
+    }
+
+    let dateTimePicker = null;
+
+    function openDateTimePicker(group){
+      if (!dateTimePicker) dateTimePicker = createDateTimePicker();
+      dateTimePicker.open(group);
+    }
+
+    function createDateTimePicker(){
+      const dialog = document.createElement('dialog');
+      dialog.className = 'w-[calc(100%-2rem)] max-w-sm max-h-[90vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-700 p-4 text-slate-100 backdrop:bg-black/70';
+      dialog.setAttribute('aria-labelledby', 'dateTimePickerTitle');
+      dialog.innerHTML = `
+        <h3 id="dateTimePickerTitle" class="font-semibold text-lg"></h3>
+        <div class="flex items-center justify-between mt-3">
+          <button type="button" data-action="previous" aria-label="前の月" class="px-3 py-2 rounded-lg border border-slate-700 disabled:opacity-30">‹</button>
+          <div class="flex items-center gap-2">
+            <select data-part="year" aria-label="年" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-sm"></select>
+            <select data-part="month" aria-label="月" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-sm"></select>
+          </div>
+          <button type="button" data-action="next" aria-label="次の月" class="px-3 py-2 rounded-lg border border-slate-700 disabled:opacity-30">›</button>
+        </div>
+        <div class="grid grid-cols-7 text-center text-xs text-slate-400 mt-3" aria-hidden="true">
+          <span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span>
+        </div>
+        <div data-part="calendar" role="group" aria-label="日付" class="grid grid-cols-7 gap-1 mt-1"></div>
+        <div data-part="selected-date" aria-live="polite" class="mt-2 text-sm text-slate-400"></div>
+        <div class="mt-4 text-sm">時刻</div>
+        <div class="relative mt-1 flex items-center justify-center rounded-xl border border-slate-700 bg-slate-950">
+          <div class="pointer-events-none absolute inset-x-2 top-10 h-10 rounded-lg border-y border-slate-700"></div>
+          <div data-part="hour-wheel" role="listbox" aria-label="時" tabindex="0" class="date-time-wheel w-20 text-center"></div>
+          <span aria-hidden="true">時</span>
+          <div data-part="minute-wheel" role="listbox" aria-label="分" tabindex="0" class="date-time-wheel w-20 text-center"></div>
+          <span aria-hidden="true">分</span>
+        </div>
+        <p data-part="error" role="alert" class="hidden mt-2 text-sm text-red-400"></p>
+        <div class="grid grid-cols-3 gap-2 mt-4">
+          <button type="button" data-action="clear" class="py-2 rounded-xl border border-slate-700">クリア</button>
+          <button type="button" data-action="cancel" class="py-2 rounded-xl border border-slate-700">キャンセル</button>
+          <button type="button" data-action="confirm" class="py-2 rounded-xl bg-sky-600 font-semibold">確定</button>
+        </div>`;
+      document.body.appendChild(dialog);
+
+      const calendar = dialog.querySelector('[data-part="calendar"]');
+      const yearSelect = dialog.querySelector('[data-part="year"]');
+      const monthSelect = dialog.querySelector('[data-part="month"]');
+      const selectedDateLabel = dialog.querySelector('[data-part="selected-date"]');
+      const hourWheel = dialog.querySelector('[data-part="hour-wheel"]');
+      const minuteWheel = dialog.querySelector('[data-part="minute-wheel"]');
+      const error = dialog.querySelector('[data-part="error"]');
+      const previous = dialog.querySelector('[data-action="previous"]');
+      const next = dialog.querySelector('[data-action="next"]');
+      const minMonth = 2020 * 12;
+      let group, viewMonth, selectedDate, maxMonth;
+      const pad = n => String(n).padStart(2, '0');
+
+      function updateWheel(wheel){
+        const options = wheel.querySelectorAll('[role="option"]');
+        const index = Math.max(0, Math.min(options.length - 1, Math.round(wheel.scrollTop / 40)));
+        const previousIndex = Number(wheel.dataset.activeIndex);
+        if (wheel.dataset.activeIndex === undefined || previousIndex !== index) {
+          if (options[previousIndex]) {
+            options[previousIndex].setAttribute('aria-selected', 'false');
+            options[previousIndex].classList.remove('text-sky-600');
+            options[previousIndex].classList.add('text-slate-400');
+          }
+          options[index].setAttribute('aria-selected', 'true');
+          options[index].classList.remove('text-slate-400');
+          options[index].classList.add('text-sky-600');
+          wheel.setAttribute('aria-activedescendant', options[index].id);
+          wheel.dataset.activeIndex = String(index);
+        }
+        return options[index].dataset.value;
+      }
+
+      function setWheelIndex(wheel, index){
+        const options = wheel.querySelectorAll('[role="option"]');
+        wheel.scrollTop = Math.max(0, Math.min(options.length - 1, index)) * 40;
+        updateWheel(wheel);
+      }
+
+      function initTimeWheel(wheel, part, max){
+        for (let i = -1; i <= max; i++) {
+          const option = document.createElement('button');
+          option.type = 'button';
+          option.id = `dateTimePicker-${part}-${i + 1}`;
+          option.setAttribute('role', 'option');
+          option.setAttribute('aria-label', i < 0 ? '未選択' : `${pad(i)}${part === 'hour' ? '時' : '分'}`);
+          option.setAttribute('aria-selected', 'false');
+          option.tabIndex = -1;
+          option.dataset.value = i < 0 ? '' : pad(i);
+          option.className = 'block w-full text-center text-slate-400';
+          option.textContent = i < 0 ? '--' : pad(i);
+          option.addEventListener('click', () => setWheelIndex(wheel, i + 1));
+          wheel.appendChild(option);
+        }
+        wheel.addEventListener('scroll', () => updateWheel(wheel), { passive: true });
+        wheel.addEventListener('keydown', (event) => {
+          const current = Math.round(wheel.scrollTop / 40);
+          let index;
+          if (event.key === 'ArrowUp') index = current - 1;
+          else if (event.key === 'ArrowDown') index = current + 1;
+          else if (event.key === 'PageUp') index = current - 5;
+          else if (event.key === 'PageDown') index = current + 5;
+          else if (event.key === 'Home') index = 0;
+          else if (event.key === 'End') index = max + 1;
+          else return;
+          event.preventDefault();
+          setWheelIndex(wheel, index);
+        });
+      }
+
+      initTimeWheel(hourWheel, 'hour', 23);
+      initTimeWheel(minuteWheel, 'minute', 59);
+
+      function renderCalendar(){
+        const year = Math.floor(viewMonth / 12);
+        const month = viewMonth % 12;
+        const nowYear = Math.floor(maxMonth / 12);
+        yearSelect.replaceChildren();
+        if (year < 2020 || year > nowYear) {
+          yearSelect.add(new Option(`${year}年（既存値）`, String(year)));
+        }
+        for (let y = nowYear; y >= 2020; y--) {
+          yearSelect.add(new Option(`${y}年`, String(y)));
+        }
+        yearSelect.value = String(year);
+        monthSelect.replaceChildren();
+        const lastMonth = year === nowYear ? maxMonth % 12 : 11;
+        for (let m = 0; m <= lastMonth; m++) {
+          monthSelect.add(new Option(`${m + 1}月`, String(m)));
+        }
+        if (month > lastMonth) {
+          monthSelect.add(new Option(`${month + 1}月（既存値）`, String(month)));
+        }
+        monthSelect.value = String(month);
+        selectedDateLabel.textContent = selectedDate ? `選択日: ${selectedDate}` : '日付を選択してください';
+        previous.disabled = viewMonth <= minMonth;
+        next.disabled = viewMonth >= maxMonth;
+        calendar.replaceChildren();
+        const first = new Date(0);
+        first.setFullYear(year, month, 1);
+        const last = new Date(0);
+        last.setFullYear(year, month + 1, 0);
+        const firstDay = first.getDay();
+        const days = last.getDate();
+        for (let i = 0; i < firstDay; i++) {
+          calendar.appendChild(document.createElement('span'));
+        }
+        for (let day = 1; day <= days; day++) {
+          const value = `${String(year).padStart(4, '0')}/${pad(month + 1)}/${pad(day)}`;
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = String(day);
+          button.setAttribute('aria-label', `${year}年${month + 1}月${day}日`);
+          button.setAttribute('aria-pressed', String(value === selectedDate));
+          button.disabled = viewMonth < minMonth || viewMonth > maxMonth;
+          button.className = 'h-10 rounded-lg text-sm disabled:opacity-40 ' +
+            (value === selectedDate ? 'bg-sky-600 text-white font-semibold' : 'hover:bg-slate-700');
+          button.addEventListener('click', () => {
+            selectedDate = value;
+            error.classList.add('hidden');
+            renderCalendar();
+            calendar.querySelector('[aria-pressed="true"]').focus();
+          });
+          calendar.appendChild(button);
+        }
+      }
+
+      yearSelect.addEventListener('change', () => {
+        viewMonth = Math.min(Number(yearSelect.value) * 12 + viewMonth % 12, maxMonth);
+        renderCalendar();
+      });
+      monthSelect.addEventListener('change', () => {
+        viewMonth = Math.floor(viewMonth / 12) * 12 + Number(monthSelect.value);
+        renderCalendar();
+      });
+      previous.addEventListener('click', () => {
+        viewMonth = Math.max(minMonth, Math.min(maxMonth, viewMonth - 1));
+        renderCalendar();
+      });
+      next.addEventListener('click', () => {
+        viewMonth = Math.max(minMonth, Math.min(maxMonth, viewMonth + 1));
+        renderCalendar();
+      });
+      dialog.querySelector('[data-action="cancel"]').addEventListener('click', () => dialog.close());
+      dialog.querySelector('[data-action="clear"]').addEventListener('click', () => {
+        setDateTimeSelectorValue(group, '');
+        group.dispatchEvent(new Event('input', { bubbles: true }));
+        group.dispatchEvent(new Event('change', { bubbles: true }));
+        dialog.close();
+      });
+      dialog.querySelector('[data-action="confirm"]').addEventListener('click', () => {
+        const hour = updateWheel(hourWheel);
+        const minute = updateWheel(minuteWheel);
+        const value = `${selectedDate || '----/--/--'} ${hour || '--'}:${minute || '--'}`;
+        if (!parseDateTimeSelectorValue(value)) {
+          error.textContent = '日付と時刻を正しく選択してください。';
+          error.classList.remove('hidden');
           return;
         }
-        const formatted = formatDigitsForNumericDatetime(digits);
-        if (formatted !== input.value) {
-          input.value = formatted;
+        setDateTimeSelectorValue(group, value);
+        group.dispatchEvent(new Event('input', { bubbles: true }));
+        group.dispatchEvent(new Event('change', { bubbles: true }));
+        dialog.close();
+      });
+
+      return {
+        open(target){
+          group = target;
+          dialog.querySelector('#dateTimePickerTitle').textContent = group.getAttribute('aria-label') || '日時を選択';
+          const raw = getDateTimeSelectorValue(group);
+          const match = raw.match(/^(\d{4}|----)\/(\d{2}|--)\/(\d{2}|--) (\d{2}:\d{2}|--:--)$/);
+          const now = new Date();
+          maxMonth = now.getFullYear() * 12 + now.getMonth();
+          const year = match && match[1] !== '----' ? Number(match[1]) : now.getFullYear();
+          const month = match && match[2] !== '--' ? Number(match[2]) : now.getMonth() + 1;
+          viewMonth = year >= 1 && month >= 1 && month <= 12 ? year * 12 + month - 1 : maxMonth;
+          const datePart = match && !match.slice(1, 4).some(part => part.includes('-')) ? match.slice(1, 4).join('/') : '';
+          selectedDate = datePart && parseDateTimeSelectorValue(`${datePart} 12:00`) ? datePart : '';
+          const time = match && /^(\d{2}):(\d{2})$/.exec(match[4]);
+          error.classList.add('hidden');
+          renderCalendar();
+          dialog.showModal();
+          setWheelIndex(hourWheel, time && Number(time[1]) <= 23 ? Number(time[1]) + 1 : 0);
+          setWheelIndex(minuteWheel, time && Number(time[2]) <= 59 ? Number(time[2]) + 1 : 0);
         }
       };
+    }
 
-      if (input._numericDatetimeHandler) {
-        input.removeEventListener('input', input._numericDatetimeHandler);
-      }
-      input._numericDatetimeHandler = handler;
-      input.setAttribute('inputmode', 'numeric');
-      input.setAttribute('pattern', '[0-9/ :]*');
-      input.addEventListener('input', handler);
-      handler();
+    function parseDateTimeSelectorValue(value){
+      const match = String(value || '').match(/^(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2})$/);
+      if (!match) return null;
+      const [, y, m, d, h, min] = match.map(Number);
+      if (y < 1 || m < 1 || m > 12 || d < 1 || d > 31 || h > 23 || min > 59) return null;
+      const date = new Date(y, m - 1, d, h, min, 0, 0);
+      if (y < 100) date.setFullYear(y);
+      if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d ||
+          date.getHours() !== h || date.getMinutes() !== min) return null;
+      return date;
     }
 
     function parseDisplayDatetime(value){
@@ -5253,7 +5500,7 @@
     // ===== PWA: Service Worker 登録 =====
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=4.1.2', {
+        navigator.serviceWorker.register('./sw.js?v=4.1.3', {
           scope: './'
         })
           .then(registration => {
@@ -5522,8 +5769,8 @@
           draft: draft,
           tripEditOriginalRaw: tripEditOriginalRaw || null,
           form: {
-            startedAt: editTripStarted ? String(editTripStarted.value || '') : '',
-            endedAt: editTripEnded ? String(editTripEnded.value || '') : '',
+            startedAt: editTripStarted ? getDateTimeSelectorValue(editTripStarted) : '',
+            endedAt: editTripEnded ? getDateTimeSelectorValue(editTripEnded) : '',
             lat: editTripLat ? String(editTripLat.value || '') : '',
             lng: editTripLng ? String(editTripLng.value || '') : '',
             memo: document.getElementById('editTripMemo') ? String(document.getElementById('editTripMemo').value || '') : ''
@@ -5547,12 +5794,13 @@
       }
 
       const f = saved.form || {};
-      if (editTripStarted && typeof f.startedAt === 'string') editTripStarted.value = f.startedAt;
-      if (editTripEnded && typeof f.endedAt === 'string') editTripEnded.value = f.endedAt;
+      if (editTripStarted && typeof f.startedAt === 'string') setDateTimeSelectorValue(editTripStarted, f.startedAt);
+      if (editTripEnded && typeof f.endedAt === 'string') setDateTimeSelectorValue(editTripEnded, f.endedAt);
       if (editTripLat && typeof f.lat === 'string') editTripLat.value = f.lat;
       if (editTripLng && typeof f.lng === 'string') editTripLng.value = f.lng;
       const editTripMemoEl = document.getElementById('editTripMemo');
       if (editTripMemoEl && typeof f.memo === 'string') editTripMemoEl.value = f.memo;
+      return f;
     }
     
     // ★追加：アップロード状態管理
@@ -9710,16 +9958,16 @@
             // 釣行基本情報を入力欄に反映
             if (draft.startedAt) {
               const d = new Date(draft.startedAt);
-              editTripStarted.value = toLocalInputValue(d);
+              setDateTimeSelectorValue(editTripStarted, toLocalInputValue(d));
             } else {
-              editTripStarted.value = '';
+              setDateTimeSelectorValue(editTripStarted, '');
             }
 
             if (draft.endedAt) {
               const d = new Date(draft.endedAt);
-              editTripEnded.value = toLocalInputValue(d);
+              setDateTimeSelectorValue(editTripEnded, toLocalInputValue(d));
             } else {
-              editTripEnded.value = '';
+              setDateTimeSelectorValue(editTripEnded, '');
             }
 
             editTripLat.value = typeof draft.lat === 'number' ? String(draft.lat) : '';
@@ -9828,17 +10076,17 @@
                   // ★修正：toLocalInputValue 関数を使用（ローカルタイムゾーン対応）
                   try {
                     const dt = new Date(catchObj.timestamp);
-                    editFormTime.value = toLocalInputValue(dt);
+                    setDateTimeSelectorValue(editFormTime, toLocalInputValue(dt));
                     console.log('[TripEdit] timestamp converted:', {
                       original: catchObj.timestamp,
-                      formatted: editFormTime.value
+                      formatted: getDateTimeSelectorValue(editFormTime)
                     });
                   } catch (e) {
                     console.warn('[TripEdit] timestamp parse failed:', e);
-                    editFormTime.value = '';
+                    setDateTimeSelectorValue(editFormTime, '');
                   }
                 } else {
-                  editFormTime.value = '';
+                  setDateTimeSelectorValue(editFormTime, '');
                 }
                 editFormSpecies.value = catchObj.species || '';
                 editFormSize.value = catchObj.size_cm ? String(catchObj.size_cm) : '';
@@ -12569,12 +12817,9 @@
     const btnCancelTripModal = document.getElementById('btnCancelTripModal');
     const btnSaveTrip   = document.getElementById('btnSaveTrip');
 
-    initYearMonthSelector(inpTripStart);
-    initYearMonthSelector(inpTripEnd);
-
-    [editFormCatchTime, editTripStarted, editTripEnded]
+    [inpTripStart, inpTripEnd, editFormCatchTime, editTripStarted, editTripEnded]
       .filter(Boolean)
-      .forEach(applyNumericDatetimeMask);
+      .forEach(initDateTimeSelector);
 
     [
       editTripStarted,
@@ -12597,7 +12842,7 @@
       // ★修正: 釣行ステータスで分岐
       if (draft.status === 'active') {
         // 釣行中: 入力フィールドのみクリア → ステータス画面
-        inpTripStart.value = '';
+        setDateTimeSelectorValue(inpTripStart, '');
         inpTripLat.value = '';
         inpTripLng.value = '';
         document.body.style.overflow = 'auto';
@@ -12605,7 +12850,7 @@
         render();
       } else {
         // 釣行未開始（idle）: 入力フィールド＋全データクリア → ホーム
-        inpTripStart.value = '';
+        setDateTimeSelectorValue(inpTripStart, '');
         inpTripLat.value = '';
         inpTripLng.value = '';
         resetDraft();
@@ -12621,7 +12866,7 @@
       // ★修正: 釣行ステータスで分岐（×ボタンと同じ動作）
       if (draft.status === 'active') {
         // 釣行中: 入力フィールドのみクリア → ステータス画面
-        inpTripStart.value = '';
+        setDateTimeSelectorValue(inpTripStart, '');
         inpTripLat.value = '';
         inpTripLng.value = '';
         document.body.style.overflow = 'auto';
@@ -12629,7 +12874,7 @@
         render();
       } else {
         // 釣行未開始（idle）: 入力フィールド＋全データクリア → ホーム
-        inpTripStart.value = '';
+        setDateTimeSelectorValue(inpTripStart, '');
         inpTripLat.value = '';
         inpTripLng.value = '';
         draft = { tripId: uuid(), status: 'idle', catches: [], tide_daily_cache: {}, start_water_temp: null, memo: null };
@@ -13077,24 +13322,24 @@
       const endInput = document.getElementById('uploadReviewEndInput');
       if (!startInput || !endInput) return true;
 
-      const startRaw = String(startInput.value || '').trim();
-      const endRaw = String(endInput.value || '').trim();
+      const startRaw = getDateTimeSelectorValue(startInput);
+      const endRaw = getDateTimeSelectorValue(endInput);
+      const parsedStart = startRaw ? parseDateTimeSelectorValue(startRaw) : null;
+      const parsedEnd = endRaw ? parseDateTimeSelectorValue(endRaw) : null;
 
-      if (startRaw) {
-        const parsedStart = parseDisplayDatetime(startRaw);
-        if (!parsedStart) {
-          showError('開始日時の形式が正しくありません（yyyy/mm/dd hh:mm）');
-          return false;
-        }
-        draft.startedAt = toOffsetIsoLocal(parsedStart);
+      if (startRaw && !parsedStart) {
+        showError('開始日時を正しく選択してください。');
+        return false;
+      }
+      if (endRaw && !parsedEnd) {
+        showError('終了日時を正しく選択してください。');
+        return false;
       }
 
-      if (endRaw) {
-        const parsedEnd = parseDisplayDatetime(endRaw);
-        if (!parsedEnd) {
-          showError('終了日時の形式が正しくありません（yyyy/mm/dd hh:mm）');
-          return false;
-        }
+      if (parsedStart) {
+        draft.startedAt = toOffsetIsoLocal(parsedStart);
+      }
+      if (parsedEnd) {
         const nextEndedAt = toOffsetIsoLocal(parsedEnd);
         if (!pendingEnd) pendingEnd = { endedAt: nextEndedAt, end_weather: null };
         pendingEnd.endedAt = nextEndedAt;
@@ -13149,17 +13394,20 @@
           </button>
         </div>
         <div class="text-slate-300">開始: <span id="uploadReviewStartText" class="text-slate-100">${formatDateTimeNoSeconds(reviewDraft.startedAt)}</span></div>
-        <input id="uploadReviewStartInput" type="text" placeholder="yyyy/mm/dd hh:mm" class="hidden mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" value="${formatDateTimeNoSeconds(reviewDraft.startedAt) === '—' ? '' : formatDateTimeNoSeconds(reviewDraft.startedAt)}" />
+        <div id="uploadReviewStartInput" role="group" aria-label="開始日時" class="hidden mt-1"></div>
         <div class="text-slate-300 mt-1">終了: <span id="uploadReviewEndText" class="text-slate-100">${endAtDisplay}</span></div>
-        <input id="uploadReviewEndInput" type="text" placeholder="yyyy/mm/dd hh:mm" class="hidden mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" value="${endAtDisplay === '—' ? '' : endAtDisplay}" />
+        <div id="uploadReviewEndInput" role="group" aria-label="終了日時" class="hidden mt-1"></div>
         <div class="text-slate-300">件数: <span class="text-slate-100">${cts.length}</span></div>`;
       sum.appendChild(head);
 
       const btnUploadReviewEditTime = head.querySelector('#btnUploadReviewEditTime');
       const uploadReviewStartInput = head.querySelector('#uploadReviewStartInput');
       const uploadReviewEndInput = head.querySelector('#uploadReviewEndInput');
-      if (uploadReviewStartInput) applyNumericDatetimeMask(uploadReviewStartInput);
-      if (uploadReviewEndInput) applyNumericDatetimeMask(uploadReviewEndInput);
+      initDateTimeSelector(uploadReviewStartInput);
+      initDateTimeSelector(uploadReviewEndInput);
+      setDateTimeSelectorValue(uploadReviewStartInput, reviewDraft.startedAt ? toLocalInputValue(new Date(reviewDraft.startedAt)) : '');
+      const reviewEnd = reviewPendingEnd?.endedAt || reviewDraft.endedAt;
+      setDateTimeSelectorValue(uploadReviewEndInput, reviewEnd ? toLocalInputValue(new Date(reviewEnd)) : '');
       if (btnUploadReviewEditTime) {
         btnUploadReviewEditTime.onclick = () => {
           setUploadReviewTimeEditMode(!uploadReviewTimeEditMode);
@@ -13611,19 +13859,8 @@
         // ★修正：確認画面では潮流画像を取得しない（保存済みデータのみ表示）
         console.log('[openTripReview:Manual] ℹ️ Tide image fetch skipped by design');
 
-        // 釣行終了時に天気の経過記録を取得し、確認画面と保存データに反映
-        if (typeof draft.lat === 'number' && typeof draft.lng === 'number' && draft.startedAt) {
-          try {
-            draft.weather_timeline = await fetchWeatherTimeline(
-              draft.lat, draft.lng, draft.startedAt, draft.endedAt
-            );
-            console.log('[openTripReview:Manual] Weather timeline fetched:', draft.weather_timeline.length, 'entries');
-          } catch (e) {
-            console.error('[openTripReview:Manual] Weather timeline fetch error:', e);
-          }
-        } else {
-          console.warn('[openTripReview:Manual] Weather timeline fetch skipped: missing trip time or coordinates');
-        }
+        // ★修正：確認画面では天気タイムラインを再取得しない（trip_raw の既存データを使用）
+        console.log('[openTripReview:Manual] ℹ️ Weather timeline refetch skipped by design');
         
         saveDraft(draft);
 
@@ -13810,19 +14047,8 @@
       // ★修正：確認画面では潮流画像を取得しない（保存済みデータのみ表示）
       console.log('[openTripReview:Normal] ℹ️ Tide image fetch skipped by design');
 
-      // 釣行終了時に天気の経過記録を取得し、確認画面と保存データに反映
-      if (typeof draft.lat === 'number' && typeof draft.lng === 'number' && draft.startedAt) {
-        try {
-          draft.weather_timeline = await fetchWeatherTimeline(
-            draft.lat, draft.lng, draft.startedAt, endedAtTime
-          );
-          console.log('[openTripReview:Normal] Weather timeline fetched:', draft.weather_timeline.length, 'entries');
-        } catch (e) {
-          console.error('[openTripReview:Normal] Weather timeline fetch error:', e);
-        }
-      } else {
-        console.warn('[openTripReview:Normal] Weather timeline fetch skipped: missing trip time or coordinates');
-      }
+      // ★修正：確認画面では天気タイムラインを再取得しない（trip_raw の既存データを使用）
+      console.log('[openTripReview:Normal] ℹ️ Weather timeline refetch skipped by design');
 
       saveDraft(draft);
       captureUploadReviewBackup();
@@ -14195,30 +14421,23 @@
     function openManualTripForm(arg){
       const opts = (arg && typeof arg === 'object' && !('target' in arg) && !('currentTarget' in arg)) ? arg : {};
       const { reuseDraft = false, focusEnd = false } = opts;
-      const toYearMonthValue = (iso) => {
-        if (!iso) return '';
-        const d = new Date(iso);
-        if (isNaN(d.getTime())) return '';
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      };
       // ★追加: モーダル親の recordView を表示させる（親の hidden を外す）
       showView('record');
 
       try {
         if (reuseDraft) {
-          inpTripStart && (inpTripStart.value = draft.startedAt ? toYearMonthValue(draft.startedAt) : '');
+          inpTripStart && setDateTimeSelectorValue(inpTripStart, draft.startedAt ? toLocalInputValue(new Date(draft.startedAt)) : '');
           inpTripLat   && (inpTripLat.value   = (typeof draft.lat === 'number') ? String(draft.lat) : '');
           inpTripLng   && (inpTripLng.value   = (typeof draft.lng === 'number') ? String(draft.lng) : '');
-          inpTripEnd   && (inpTripEnd.value   = draft.endedAt ? toYearMonthValue(draft.endedAt) : '');
+          inpTripEnd   && setDateTimeSelectorValue(inpTripEnd, draft.endedAt ? toLocalInputValue(new Date(draft.endedAt)) : '');
         } else {
-          inpTripStart && (inpTripStart.value = '');
+          inpTripStart && setDateTimeSelectorValue(inpTripStart, '');
           inpTripLat   && (inpTripLat.value   = (typeof draft.lat === 'number') ? String(draft.lat) : '');
           inpTripLng   && (inpTripLng.value   = (typeof draft.lng === 'number') ? String(draft.lng) : '');
-          inpTripEnd   && (inpTripEnd.value   = '');
+          inpTripEnd   && setDateTimeSelectorValue(inpTripEnd, '');
         }
       } catch(_) {}
 
-      // ★修正：年は4桁に厳密に制限（keydown + input で確実に制御）
       // ★追加: 要素未挿入時の安全対策
       if (!tripModal) { alert('釣行入力モーダルのHTML（id="tripModal"）が見つかりません。HTMLを確認してください。'); return; }
 
@@ -14228,7 +14447,7 @@
       
       tripModal.classList.remove('hidden');
       if (focusEnd && inpTripEnd) {
-        setTimeout(() => inpTripEnd.focus(), 0);
+        setTimeout(() => inpTripEnd.querySelector('[data-part="trigger"]').focus(), 0);
       }
     }
 
@@ -14459,22 +14678,23 @@
       let lat = null, lng = null;
 
       // 1) モーダル入力のみ採用（未入力は未設定のまま）
-      if (inpTripStart && inpTripStart.value) {
-        const parsed = parseMonthStart(inpTripStart.value.trim());
-        if (parsed && !isNaN(parsed.getTime())) {
-          startedIso = toOffsetIsoLocal(parsed);
-        } else {
-          console.warn('[TripManual] Failed to parse start month:', inpTripStart.value);
-          startedIso = null;
+      const startValue = getDateTimeSelectorValue(inpTripStart);
+      const endValue = getDateTimeSelectorValue(inpTripEnd);
+      if (startValue) {
+        const parsed = parseDateTimeSelectorValue(startValue);
+        if (!parsed) {
+          alert('開始日時を正しく選択してください。');
+          return;
         }
+        startedIso = toOffsetIsoLocal(parsed);
       }
-      if (inpTripEnd && inpTripEnd.value) {
-        const parsed = parseMonthEnd(inpTripEnd.value.trim());
-        if (parsed && !isNaN(parsed.getTime())) {
-          endedIso = toOffsetIsoLocal(parsed);
-        } else {
-          console.warn('[TripManual] Failed to parse end month:', inpTripEnd.value);
+      if (endValue) {
+        const parsed = parseDateTimeSelectorValue(endValue);
+        if (!parsed) {
+          alert('終了日時を正しく選択してください。');
+          return;
         }
+        endedIso = toOffsetIsoLocal(parsed);
       }
       if (inpTripLat && inpTripLat.value)     lat = Number(inpTripLat.value);
       if (inpTripLng && inpTripLng.value)     lng = Number(inpTripLng.value);
@@ -15914,21 +16134,15 @@
       }
 
       tripEditSessionActive = true;
-      restoreTripEditSessionStateIfAny();
+      const restoredForm = restoreTripEditSessionStateIfAny();
 
       // 釣行基本情報を入力欄に反映
-      if (draft.startedAt) {
-        const d = new Date(draft.startedAt);
-        editTripStarted.value = toLocalInputValue(d);
-      } else {
-        editTripStarted.value = '';
+      if (!restoredForm || typeof restoredForm.startedAt !== 'string') {
+        setDateTimeSelectorValue(editTripStarted, draft.startedAt ? toLocalInputValue(new Date(draft.startedAt)) : '');
       }
 
-      if (draft.endedAt) {
-        const d = new Date(draft.endedAt);
-        editTripEnded.value = toLocalInputValue(d);
-      } else {
-        editTripEnded.value = '';
+      if (!restoredForm || typeof restoredForm.endedAt !== 'string') {
+        setDateTimeSelectorValue(editTripEnded, draft.endedAt ? toLocalInputValue(new Date(draft.endedAt)) : '');
       }
 
       editTripLat.value = typeof draft.lat === 'number' ? String(draft.lat) : '';
@@ -16401,7 +16615,7 @@
           formSection.classList.add('hidden');
           formSection.dataset.isEditing = 'false';
           formSection.dataset.editingIndex = '-1';
-          document.getElementById('editFormCatchTime').value = '';
+          setDateTimeSelectorValue(editFormCatchTime, '');
           document.getElementById('editFormCatchSpecies').value = '';
           document.getElementById('editFormCatchSize').value = '';
           document.getElementById('editFormCatchWeight').value = '';
@@ -16438,7 +16652,7 @@
         if (formSection) {
           formSection.classList.remove('hidden');
           // ★修正（v1.5.4）：新規追加時はモーダル下部ボタンは表示したまま（隠さない）
-          document.getElementById('editFormCatchTime').focus();
+          editFormCatchTime.querySelector('[data-part="trigger"]').focus();
         }
       };
     }
@@ -16454,8 +16668,10 @@
         // 入力値から日時と位置を取得
         let startedAt = null;
         let endedAt = null;
-        if (editTripStarted.value) {
-          const parsed = parseDisplayDatetime(editTripStarted.value.trim());
+        const startValue = getDateTimeSelectorValue(editTripStarted);
+        const endValue = getDateTimeSelectorValue(editTripEnded);
+        if (startValue) {
+          const parsed = parseDateTimeSelectorValue(startValue);
           if (!parsed) {
             alert('開始日時の形式が正しくありません');
             return;
@@ -16463,8 +16679,8 @@
           startedAt = toOffsetIsoLocal(parsed);
         }
 
-        if (editTripEnded && editTripEnded.value) {
-          const parsedEnd = parseDisplayDatetime(editTripEnded.value.trim());
+        if (endValue) {
+          const parsedEnd = parseDateTimeSelectorValue(endValue);
           if (!parsedEnd) {
             alert('終了日時の形式が正しくありません');
             return;
@@ -16763,8 +16979,8 @@
                     Number(ss || '0')
                   );
                   const timeInput = document.getElementById('editFormCatchTime');
-                  if (timeInput && !timeInput.value && !isNaN(dt.getTime())) {
-                    timeInput.value = toLocalInputValue(dt);
+                  if (timeInput && !getDateTimeSelectorValue(timeInput) && !isNaN(dt.getTime())) {
+                    setDateTimeSelectorValue(timeInput, toLocalInputValue(dt));
                   }
                 }
               }
@@ -16830,7 +17046,7 @@
           if (btnSaveTripEditBtn) btnSaveTripEditBtn.style.cssText = '';
           
           // フォームをクリア
-          document.getElementById('editFormCatchTime').value = '';
+          setDateTimeSelectorValue(editFormCatchTime, '');
           document.getElementById('editFormCatchSpecies').value = '';
           document.getElementById('editFormCatchSize').value = '';
           document.getElementById('editFormCatchWeight').value = '';
@@ -16871,7 +17087,7 @@
         // ★追加：編集フォームセクション参照（11791行で使用）
         const editFormSection = document.getElementById('editCatchFormSection');
         
-        const timeInput = document.getElementById('editFormCatchTime').value.trim();
+        const timeInput = getDateTimeSelectorValue(editFormCatchTime);
         const species = document.getElementById('editFormCatchSpecies').value.trim();
         const size = document.getElementById('editFormCatchSize').value.trim();
         const weight = document.getElementById('editFormCatchWeight').value.trim();
@@ -16880,6 +17096,10 @@
         
         if (!species) {
           alert('魚種を入力してください');
+          return;
+        }
+        if (timeInput && !parseDateTimeSelectorValue(timeInput)) {
+          alert('釣果日時を正しく選択してください。');
           return;
         }
         
@@ -16929,7 +17149,7 @@
           };
           
           // タイムスタンプを設定
-          const parsedTime = parseDisplayDatetime(timeInput);
+          const parsedTime = parseDateTimeSelectorValue(timeInput);
           if (isEditing && editingIndex >= 0 && editingIndex < draft.catches.length) {
             // ★編集モード：編集元の釣果があればそのtimestampを保持
             const existingCatch = draft.catches[editingIndex];
@@ -17122,7 +17342,7 @@
           resetEditCatchState();
           
           // フォームをクリアして隠す
-          document.getElementById('editFormCatchTime').value = '';
+          setDateTimeSelectorValue(editFormCatchTime, '');
           document.getElementById('editFormCatchSpecies').value = '';
           document.getElementById('editFormCatchSize').value = '';
           document.getElementById('editFormCatchWeight').value = '';
@@ -17240,17 +17460,17 @@
                   // ★修正：toLocalInputValue 関数を使用（ローカルタイムゾーン対応）
                   try {
                     const dt = new Date(catchObjTemp.timestamp);
-                    editFormTime.value = toLocalInputValue(dt);
+                    setDateTimeSelectorValue(editFormTime, toLocalInputValue(dt));
                     console.log('[TripEdit] timestamp converted:', {
                       original: catchObjTemp.timestamp,
-                      formatted: editFormTime.value
+                      formatted: getDateTimeSelectorValue(editFormTime)
                     });
                   } catch (e) {
                     console.warn('[TripEdit] timestamp parse failed:', e);
-                    editFormTime.value = '';
+                    setDateTimeSelectorValue(editFormTime, '');
                   }
                 } else {
-                  editFormTime.value = '';
+                  setDateTimeSelectorValue(editFormTime, '');
                 }
                 editFormSpecies.value = catchObjTemp.species || '';
                 editFormSize.value = catchObjTemp.size_cm ? String(catchObjTemp.size_cm) : '';
@@ -17569,30 +17789,30 @@
       
       // フォーム値から新しい日時を取得
       if (editTripStarted) {
-        const raw = String(editTripStarted.value || '').trim();
+        const raw = getDateTimeSelectorValue(editTripStarted);
         if (!raw) {
           formStartedAt = null;
         } else {
-          const parsed = parseDisplayDatetime(raw);
+          const parsed = parseDateTimeSelectorValue(raw);
           if (parsed) {
             formStartedAt = toOffsetIsoLocal(parsed);
           } else {
-            console.warn('[submitTripEditData] Invalid startedAt format:', editTripStarted.value);
+            console.warn('[submitTripEditData] Invalid startedAt format:', raw);
             startedAtInvalid = true;
           }
         }
       }
       
       if (editTripEnded) {
-        const raw = String(editTripEnded.value || '').trim();
+        const raw = getDateTimeSelectorValue(editTripEnded);
         if (!raw) {
           formEndedAt = null;
         } else {
-          const parsed = parseDisplayDatetime(raw);
+          const parsed = parseDateTimeSelectorValue(raw);
           if (parsed) {
             formEndedAt = toOffsetIsoLocal(parsed);
           } else {
-            console.warn('[submitTripEditData] Invalid endedAt format:', editTripEnded.value);
+            console.warn('[submitTripEditData] Invalid endedAt format:', raw);
             endedAtInvalid = true;
           }
         }
@@ -18156,4 +18376,5 @@
 
 </body>
 </html>
+
 
