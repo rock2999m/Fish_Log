@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" href="./icon-192.png" sizes="192x192">
   <link rel="icon" type="image/png" href="./icon-512.png" sizes="512x512">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Fishing Log">
   <!-- ★Version: 5.0.0 - GPSロギング機能追加 -->
   <!-- ★Updates: ルアーピッカータップ導線短縮、検索フィルター適用ロジック改善、離脱時フィルターリセット -->
@@ -176,11 +176,6 @@
     /* ★追加：ピンチズーム完全無効化 */
     body {
       touch-action: manipulation;
-    }
-
-    /* ★追加：PWA対応のノッチ回避（CSS変数） */
-    :root {
-      --pwa-header-pt: 0;
     }
 
     /* ★追加：オーバーレイの統一管理 */
@@ -483,10 +478,17 @@
       background: var(--lf-bg) !important;
     }
 
-    header {
+    body > header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      box-sizing: border-box;
+      width: 100%;
+      padding-top: env(safe-area-inset-top, 0px);
       background: var(--lf-header) !important;
       border-bottom-color: #bcc9dc !important;
       box-shadow: 0 1px 0 rgba(167, 182, 202, 0.45);
+      -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
 
@@ -894,7 +896,7 @@
     }
   </style>
 <body class="min-h-screen bg-slate-950 text-slate-50">
-  <header class="sticky top-0 z-10 backdrop-blur bg-slate-950/70 border-b border-slate-800 pt-[var(--pwa-header-pt)]">
+  <header class="sticky top-0 z-10 border-b border-slate-800">
     <div class="max-w-4xl mx-auto px-4 py-3">
       <div class="relative mb-0 flex items-center justify-between gap-2 min-h-8">
         <div class="flex items-center gap-2 shrink-0">
@@ -18956,18 +18958,6 @@
       });
     })();
 
-    // ★追加：PWA判定とノッチ対応
-    (function setupPWADisplay(){
-      const isPWA = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
-      if (isPWA) {
-        // PWAモード: ノッチ回避のため padding-top を設定
-        document.documentElement.style.setProperty('--pwa-header-pt', '2rem');
-        console.log('[PWA] PWAモード検出: ヘッダーをノッチ下に配置');
-      } else {
-        // ブラウザモード: そのまま
-        console.log('[PWA] ブラウザモード: デフォルト表示');
-      }
-    })();
   </script>
 
   <!-- ★追加：エラー・通知表示エリア -->
