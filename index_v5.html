@@ -25,6 +25,11 @@
       font-size: 16px !important;
     }
 
+    #catchModal #inpCatchTime {
+      box-sizing: border-box;
+      height: 42px;
+    }
+
     .date-time-wheel {
       box-sizing: border-box;
       height: 120px;
@@ -1064,11 +1069,20 @@
             <label class="block"><span class="text-xs text-slate-400">釣場位置</span>
               <div class="mt-1 space-y-2">
                 <select id="editFormLocationSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm">
-                  <option value="">位置を選択...</option>
+                  <option value="" disabled>位置を選択...</option>
+                  <option value="__custom_coordinates__">任意座標</option>
                 </select>
               </div>
               <div id="locationCandidatesList" class="mt-2 text-xs text-slate-400"></div>
             </label>
+            <div id="editFormCustomCoordinates" class="hidden grid grid-cols-2 gap-2">
+              <label class="block"><span class="text-xs text-slate-400">緯度</span>
+                <input id="editFormCustomLat" type="number" inputmode="decimal" min="-90" max="90" step="any" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" />
+              </label>
+              <label class="block"><span class="text-xs text-slate-400">経度</span>
+                <input id="editFormCustomLng" type="number" inputmode="decimal" min="-180" max="180" step="any" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1" />
+              </label>
+            </div>
             
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
               <button id="btnSaveCatchFormInEdit" class="w-full py-1 rounded-lg bg-green-600 hover:bg-green-500 text-xs font-semibold">追加</button>
@@ -1553,7 +1567,6 @@
           <div class="block"><span class="text-sm text-slate-300">写真</span>
             <input id="inpPhoto" type="file" accept="image/*" class="hidden" />
             <button id="btnSelectPhoto" class="mt-1 w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-sm text-white font-semibold" type="button">ファイルを選択</button>
-            <div id="photoFileName" class="mt-2 text-xs text-slate-400 hidden">選択: <span id="photoFileNameText"></span></div>
           </div>
           <img id="imgPreview" alt="preview" class="hidden mt-2 max-h-64 w-full object-contain rounded-xl border border-slate-800" />
         </div>
@@ -1576,11 +1589,20 @@
         <label class="block"><span class="text-sm text-slate-300">釣場位置</span>
           <div class="mt-1 space-y-2">
             <select id="catchLocationSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm">
-              <option value="">位置を選択...</option>
+              <option value="" disabled>位置を選択...</option>
+              <option value="__custom_coordinates__">任意座標</option>
             </select>
           </div>
           <div id="catchLocationCandidatesList" class="mt-2 text-xs text-slate-400"></div>
         </label>
+        <div id="catchCustomCoordinates" class="hidden grid grid-cols-2 gap-2">
+          <label class="block"><span class="text-sm text-slate-300">緯度</span>
+            <input id="catchCustomLat" type="number" inputmode="decimal" min="-90" max="90" step="any" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2" />
+          </label>
+          <label class="block"><span class="text-sm text-slate-300">経度</span>
+            <input id="catchCustomLng" type="number" inputmode="decimal" min="-180" max="180" step="any" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2" />
+          </label>
+        </div>
       </div>
       <div class="grid grid-cols-3 gap-2 mt-4">
         <button id="btnCancelCatch" class="col-span-1 w-full py-2 rounded-xl border border-slate-700 hover:bg-slate-800">キャンセル</button>
@@ -5722,6 +5744,10 @@
             endedAt: p.endedAt,
             lat: p.lat,
             lng: p.lng,
+            selected_location_name: p.selected_location_name,
+            selected_location_lat: p.selected_location_lat,
+            selected_location_lng: p.selected_location_lng,
+            start_location_candidates: p.start_location_candidates,
             start_weather: p.start_weather,
             end_weather: p.end_weather,
             start_tide: p.start_tide,
@@ -10713,6 +10739,12 @@
                 
                 // ★修正（v1.5.5）：datasetではなくグローバル変数を使用
                 setEditCatchState(true, idx);
+                catchForm = { ...catchObj, userSelectedLocation: false };
+                const activeCatchForm = catchForm;
+                photoSelectionVersion++;
+                pendingEditPhotoSelection = Promise.resolve();
+                resetCustomLocationInputs(true);
+                restoreCatchLocationSelection(catchObj, [], true);
                 
                 // ★追加（v1.5.5デバッガー）：設定後の値を確認
                 const state = getEditCatchState();
@@ -10802,12 +10834,14 @@
                   
                   if (typeof locLat === 'number' && typeof locLng === 'number') {
                     const waterTempResult = await fetchTodayWaterTempByNearest(locLat, locLng);
+                    if (catchForm !== activeCatchForm) return;
                     
                     const candidates = Array.isArray(waterTempResult?.location_candidates) 
                       ? waterTempResult.location_candidates.map(cand => ({
                           name: cand.point_name || cand.name || '位置',
-                          latitude: cand.latitude,
-                          longitude: cand.longitude,
+                          latitude: cand.latitude ?? cand.lat,
+                          longitude: cand.longitude ?? cand.lng ?? cand.lon,
+                          code: cand.point_code || cand.code || null,
                           distance_km: cand.distance_km || 0,
                           temperature_c: cand.temperature_c || null
                         }))
@@ -10815,18 +10849,8 @@
                     console.log('[TripCard-EditButton] Candidates prepared:', candidates);
                     
                     // 位置セレクターを更新（釣行編集モーダルの editFormLocationSelect を使用）
-                    updateLocationSelector(candidates, true);
-                    
-                    // 既存の位置を設定値として記録
-                    const selectElem = document.getElementById('editFormLocationSelect');
-                    if (selectElem) {
-                      const existingLocationName = catchObj.location_name || catchObj.water_temp_point || '位置未設定';
-                      // 値が対応する候補があれば選択、なければ updateLocationSelector で選択された最寄りの候補を保持
-                      const matchingCandidate = candidates.find(c => c.name === existingLocationName);
-                      if (matchingCandidate) {
-                        selectElem.value = matchingCandidate.name;
-                      }
-                    }
+                    if (catchForm.userSelectedLocation) updateLocationSelector(candidates, true, catchObj.location_name, false);
+                    else restoreCatchLocationSelection(catchObj, candidates, true);
                   }
                 } catch (err) {
                   console.warn('[TripCard-EditButton] Location fetching error:', err);
@@ -11611,6 +11635,11 @@
       draft.selected_location_name = selectedLocationCandidate.name;
       draft.selected_location_lat = selectedLocationCandidate.lat;
       draft.selected_location_lng = selectedLocationCandidate.lng;
+      draft.start_location_candidates = currentLocationCandidates.map(candidate => ({
+        ...candidate,
+        latitude: candidate.lat,
+        longitude: candidate.lng
+      }));
       draft.status = 'active';
       resetAndPrefetchLureMasterOnTripStart();
       return true;
@@ -11642,6 +11671,7 @@
 
         pendingLocationConfirmation = false;
         selectedLocationCandidate = null;
+        currentLocationCandidates = [];
 
         if (navigator.geolocation){
           console.log('[startTrip] 📍 Getting GPS location...');
@@ -11836,17 +11866,31 @@
           if (Array.isArray(waterTempResult?.location_candidates)) {
             candidates = waterTempResult.location_candidates.map((c, idx) => ({
               name: c.point_name || c.name || '位置' + (idx + 1),
-              lat: c.latitude,
-              lng: c.longitude,
+              lat: c.latitude ?? c.lat,
+              lng: c.longitude ?? c.lng ?? c.lon,
               code: c.point_code || c.code || null,
               distance_km: c.distance_km,
               temperature_c: c.temperature_c
-            }));
+            })).filter(c => Number.isFinite(c.lat) && Number.isFinite(c.lng));
             console.log('[LocationModal] ✅ Candidates extracted:', { count: candidates.length, candidates: candidates });
           }
         } catch (apiErr) {
           console.warn('[LocationModal] ⚠️ Water temp API failed:', apiErr?.message);
         }
+
+        if (candidates.length < 5) {
+          try {
+            const nearby = await getNearestLocationCandidates(lat, lng);
+            for (const point of nearby) {
+              if (!candidates.some(c => c.code === point.code)) {
+                candidates.push({ ...point, lat: point.latitude, lng: point.longitude });
+              }
+            }
+          } catch (err) {
+            console.warn('[LocationModal] Could not load additional location candidates:', err);
+          }
+        }
+        candidates = candidates.slice(0, 5);
         
         if (!candidates || candidates.length === 0) {
           console.warn('[LocationModal] ⚠️ No candidates found, using GPS location as default');
@@ -11900,6 +11944,12 @@
         });
 
         content.appendChild(select);
+        if (candidates.length < 5) {
+          const note = document.createElement('p');
+          note.className = 'mt-2 text-xs text-slate-400';
+          note.textContent = `取得できた位置候補は${candidates.length}件です。`;
+          content.appendChild(note);
+        }
 
         // モーダルを表示
         const modal = document.getElementById('locationSelectionModal');
@@ -12037,6 +12087,9 @@
       if (draft.status!=='active' && !manualCatchMode){ alert('まず釣行を開始してください。'); return; }
       editMode=false; editingId=null; modalTitle.textContent='釣果を追加';
       manualCatchPhotoMetadata = null;
+      photoSelectionVersion++;
+      pendingCatchPhotoSelection = Promise.resolve();
+      resetCustomLocationInputs(false);
       if (photoFieldWrapper) photoFieldWrapper.classList.remove('hidden');
       if (inpCatchTime) inpCatchTime.readOnly = false;
 
@@ -12070,46 +12123,7 @@
       updateLocationSelector([], true);
       updateLocationSelector([], false);
 
-      // ★修正：通常釣行時は選択位置から候補地点を取得、手動釣行時は写真待ち
-      if (!isManualMode && typeof draft.selected_location_lat === 'number' && typeof draft.selected_location_lng === 'number') {
-        // 通常釣行：釣行開始時に選択した位置を優先
-        console.log('[openAddCatch] 🎯 NORMAL MODE: Fetching location candidates from selected location:', {
-          lat: draft.selected_location_lat,
-          lng: draft.selected_location_lng,
-          name: draft.selected_location_name
-        });
-        // ★修正：オーバーレイを表示して位置候補取得を保護
-        showUploadingOverlay('位置を特定中...');
-        (async () => {
-          try {
-            // 水温APIを使用して位置候補を取得
-            const waterTempResult = await fetchTodayWaterTempByNearest(draft.selected_location_lat, draft.selected_location_lng);
-            const candidates = Array.isArray(waterTempResult?.location_candidates) 
-              ? waterTempResult.location_candidates.map(c => ({
-                  name: c.point_name || c.name || '位置' + (waterTempResult.location_candidates.indexOf(c) + 1),
-                  lat: c.latitude,
-                  lng: c.longitude,
-                  code: c.point_code || c.code || null,
-                  distance_km: c.distance_km,
-                  temperature_c: c.temperature_c
-                }))
-              : [];
-            console.log('[openAddCatch] ✅ Location candidates fetched (normal mode):', { count: candidates?.length || 0, candidates: candidates });
-            updateLocationSelector(candidates || [], false);  // catchModal用
-            hideUploadingOverlay();  // ★修正：位置特定完了後に隠す
-          } catch (err) {
-            console.error('[openAddCatch] ❌ Failed to fetch location candidates:', err?.message || err);
-            updateLocationSelector([], false);
-            hideUploadingOverlay();  // ★修正：エラー時も隠す
-          }
-        })();
-      } else if (isManualMode) {
-        hideUploadingOverlay();  // ★修正：手動モードではオーバーレイを隠す
-        console.log('[openAddCatch] 📸 MANUAL MODE: Waiting for photo upload (EXIF priority)');
-      } else {
-        hideUploadingOverlay();  // ★修正：位置情報がない場合も隠す
-        console.log('[openAddCatch] ℹ️ No selected location available');
-      }
+      loadCatchLocationCandidates();
 
       // ★修正：モーダル表示時にbodyのスクロールを禁止
       document.body.style.overflow = 'hidden';
@@ -12124,7 +12138,11 @@
     }
     async function openEditCatch(id){
       const c = draft.catches.find(x=>x.id===id); if(!c) return;
-      editMode=true; editingId=id; modalTitle.textContent='釣果を編集'; catchForm={...c};
+      editMode=true; editingId=id; modalTitle.textContent='釣果を編集'; catchForm={...c, userSelectedLocation:false};
+      photoSelectionVersion++;
+      pendingCatchPhotoSelection = Promise.resolve();
+      resetCustomLocationInputs(false);
+      restoreCatchLocationSelection(c, [], false);
       // ★追加：編集開始時の snapshot を保存（ロールバック用）
       catchFormSnapshot = JSON.parse(JSON.stringify(c));
       try{ inpCatchTime.value = toDatetimeLocalValue(new Date(catchForm.timestamp)); }catch{ inpCatchTime.value=''; }
@@ -12155,39 +12173,33 @@
       }
 
       // ★修正：編集時の位置候補を取得して表示
-      const locationSelect = document.getElementById('editFormLocationSelect');
+      const locationSelect = document.getElementById('catchLocationSelect');
+      const activeCatchForm = catchForm;
       if (locationSelect) {
-        const locLat = c.location_lat || draft.selected_location_lat;
-        const locLng = c.location_lng || draft.selected_location_lng;
+        const locLat = c.location_lat ?? draft.selected_location_lat;
+        const locLng = c.location_lng ?? draft.selected_location_lng;
         
         if (typeof locLat === 'number' && typeof locLng === 'number') {
           showUploadingOverlay('位置を読み込み中...');
           try {
             const waterTempResult = await fetchTodayWaterTempByNearest(locLat, locLng);
+            if (catchForm !== activeCatchForm) {
+              hideUploadingOverlay();
+              return;
+            }
             const candidates = Array.isArray(waterTempResult?.location_candidates) 
               ? waterTempResult.location_candidates.map(cand => ({
                   name: cand.point_name || cand.name || '位置' + (waterTempResult.location_candidates.indexOf(cand) + 1),
-                  lat: cand.latitude,
-                  lng: cand.longitude,
+                  latitude: cand.latitude ?? cand.lat,
+                  longitude: cand.longitude ?? cand.lng ?? cand.lon,
                   code: cand.point_code || cand.code || null,
                   distance_km: cand.distance_km,
                   temperature_c: cand.temperature_c
                 }))
               : [];
             console.log('[openEditCatch] Location candidates fetched:', { count: candidates?.length || 0, catchLocationName: c.location_name });
-            updateLocationSelector(candidates, true);  // editFormLocationSelect用
-            
-            // ★追加：既存の location_name を選択状態にする
-            if (c.location_name && candidates.length > 0) {
-              const matchingCandidate = candidates.find(cand => cand.name === c.location_name);
-              if (matchingCandidate) {
-                const candidateId = getLocationCandidateId(matchingCandidate);
-                if (candidateId) {
-                  locationSelect.value = candidateId;
-                  console.log('[openEditCatch] Existing location selected:', { name: c.location_name, value: candidateId });
-                }
-              }
-            }
+            if (catchForm.userSelectedLocation) updateLocationSelector(candidates, false, c.location_name, false);
+            else restoreCatchLocationSelection(c, candidates, false);
             hideUploadingOverlay();
           } catch (err) {
             console.error('[openEditCatch] Failed to fetch location candidates:', err?.message || err);
@@ -12371,13 +12383,98 @@
       render();
     }
 
+    const CUSTOM_LOCATION_VALUE = '__custom_coordinates__';
+    let pendingCatchPhotoSelection = Promise.resolve();
+    let pendingEditPhotoSelection = Promise.resolve();
+    let photoSelectionVersion = 0;
+
+    function customLocationElements(isEditModal) {
+      const prefix = isEditModal ? 'editForm' : 'catch';
+      return {
+        select: document.getElementById(isEditModal ? 'editFormLocationSelect' : 'catchLocationSelect'),
+        container: document.getElementById(prefix + 'CustomCoordinates'),
+        lat: document.getElementById(prefix + 'CustomLat'),
+        lng: document.getElementById(prefix + 'CustomLng')
+      };
+    }
+
+    function resetCustomLocationInputs(isEditModal) {
+      const elements = customLocationElements(isEditModal);
+      elements.lat.value = '';
+      elements.lng.value = '';
+      elements.container.classList.add('hidden');
+    }
+
+    function syncCustomLocation(isEditModal) {
+      const elements = customLocationElements(isEditModal);
+      const lat = elements.lat.value === '' ? NaN : Number(elements.lat.value);
+      const lng = elements.lng.value === '' ? NaN : Number(elements.lng.value);
+      const valid = Number.isFinite(lat) && lat >= -90 && lat <= 90
+        && Number.isFinite(lng) && lng >= -180 && lng <= 180;
+      catchForm.location_name = '任意座標';
+      catchForm.location_source = 'custom';
+      catchForm.location_lat = valid ? lat : null;
+      catchForm.location_lng = valid ? lng : null;
+      return valid;
+    }
+
+    function selectCustomLocation(isEditModal, lat, lng, userSelected = true) {
+      const elements = customLocationElements(isEditModal);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        elements.lat.value = String(lat);
+        elements.lng.value = String(lng);
+      }
+      elements.select.value = CUSTOM_LOCATION_VALUE;
+      elements.container.classList.remove('hidden');
+      catchForm.userSelectedLocation = userSelected;
+      syncCustomLocation(isEditModal);
+    }
+
+    function validateCustomLocation(isEditModal) {
+      const elements = customLocationElements(isEditModal);
+      if (elements.select.value !== CUSTOM_LOCATION_VALUE) {
+        if (!elements.select.value || (Number.isFinite(catchForm.location_lat) && Number.isFinite(catchForm.location_lng))) return true;
+        alert('選択した地点の座標を取得できませんでした。別の地点か任意座標を選択してください。');
+        return false;
+      }
+      if (syncCustomLocation(isEditModal)) return true;
+      alert('任意座標の緯度（-90〜90）と経度（-180〜180）を入力してください。');
+      elements.lat.focus();
+      return false;
+    }
+
+    function restoreCatchLocationSelection(catchData, candidates, isEditModal) {
+      catchForm.location_name = catchData.location_name ?? null;
+      catchForm.location_source = catchData.location_source ?? null;
+      catchForm.location_lat = catchData.location_lat ?? null;
+      catchForm.location_lng = catchData.location_lng ?? null;
+      updateLocationSelector(candidates, isEditModal, catchData.location_name, false);
+      const elements = customLocationElements(isEditModal);
+      const matching = candidates.find(c => c.name === catchData.location_name);
+      const hasPosition = Number.isFinite(catchData.location_lat) && Number.isFinite(catchData.location_lng);
+      const matchingLat = matching?.latitude ?? matching?.lat;
+      const matchingLng = matching?.longitude ?? matching?.lng ?? matching?.lon;
+      const matchesPosition = !hasPosition || (matchingLat === catchData.location_lat && matchingLng === catchData.location_lng);
+      if (catchData.location_source === 'custom' ||
+          (hasPosition && (!matching || !matchesPosition))) {
+        selectCustomLocation(isEditModal, catchData.location_lat, catchData.location_lng, false);
+      } else {
+        elements.select.value = matching ? getLocationCandidateId(matching) : '';
+        elements.container.classList.add('hidden');
+        if (matching && !hasPosition) applyLocationCandidateSelection(matching);
+      }
+    }
+
     // ★追加：写真選択時にEXIF情報を抽出して表示
     async function handlePhotoSelect(file, isEditModal = false) {
       if (!file) return;
+      const form = catchForm;
+      const version = ++photoSelectionVersion;
       
       try {
         const exifDate = await extractExifDate(file);
         const exifGps = await extractExifGps(file);
+        if (form !== catchForm || version !== photoSelectionVersion) return;
         
         // ★修正：draft形式で保存（draft.catchesと同じ構造）
         if (exifDate) {
@@ -12388,9 +12485,11 @@
           catchForm.exif_date_formatted = null;
         }
         
-        if (exifGps && typeof exifGps.lat === 'number' && typeof exifGps.lng === 'number') {
+        if (exifGps && Number.isFinite(exifGps.lat) && exifGps.lat >= -90 && exifGps.lat <= 90
+            && Number.isFinite(exifGps.lng) && exifGps.lng >= -180 && exifGps.lng <= 180) {
           catchForm.exif_lat = exifGps.lat;
           catchForm.exif_lng = exifGps.lng;
+          selectCustomLocation(isEditModal, exifGps.lat, exifGps.lng);
         } else {
           catchForm.exif_lat = null;
           catchForm.exif_lng = null;
@@ -12399,7 +12498,7 @@
         // ★修正：プレビュー画像を表示（EXIF情報表示から変更）
         const reader = new FileReader();
         reader.onload = function(e) {
-          const previewImg = document.getElementById('imgPreview');
+          const previewImg = document.getElementById(isEditModal ? 'editFormCatchPhotoPreview' : 'imgPreview');
           if (previewImg) {
             previewImg.src = e.target.result;
             previewImg.classList.remove('hidden');
@@ -12407,21 +12506,78 @@
         };
         reader.readAsDataURL(file);
 
-        // ★修正：手動釣行時のみEXIF座標で候補地点を再取得、通常釣行時は選択位置を優先
+        // 釣行開始位置がない単独釣果のみ、写真の位置から候補を取得する。
         const isManualMode = draft.manualStarted || manualCatchMode;
-        if (isManualMode) {
+        const hasTripPosition = Number.isFinite(draft.lat) && Number.isFinite(draft.lng)
+          || Number.isFinite(draft.selected_location_lat) && Number.isFinite(draft.selected_location_lng);
+        if (isManualMode && !hasTripPosition && Number.isFinite(catchForm.exif_lat) && Number.isFinite(catchForm.exif_lng)) {
           console.log('[handlePhotoSelect] 📸 Manual mode: Refreshing candidates from EXIF GPS');
           await refreshLocationCandidates(isEditModal);
         } else {
-          console.log('[handlePhotoSelect] 🎯 Normal mode: EXIF extracted but keeping selected location priority');
-          // 通常釣行時は選択位置を優先するため、refreshLocationCandidatesは呼ばない
+          console.log('[handlePhotoSelect] Keeping trip location candidates');
         }
       } catch (err) {
         console.warn('[Photo] EXIF parse failed:', err);
       }
     }
 
+    async function getNearestLocationCandidates(lat, lng) {
+      await configInitPromise;
+      if (!SHEET_ID) throw new Error('シートIDが設定されていません');
+      const points = await loadWaterTempPointsFromSheet();
+      return points.mapped
+        .map(point => ({
+          name: point.name,
+          code: point.code,
+          latitude: point.lat,
+          longitude: point.lon,
+          distance_km: haversineDistance(lat, lng, point.lat, point.lon)
+        }))
+        .sort((a, b) => a.distance_km - b.distance_km)
+        .slice(0, 5);
+    }
+
+    async function loadCatchLocationCandidates(isEditModal = false) {
+      const form = catchForm;
+      const trip = draft;
+      const saved = Array.isArray(trip.start_location_candidates) ? trip.start_location_candidates : [];
+      if (saved.length) {
+        updateLocationSelector(saved, isEditModal, trip.selected_location_name);
+        return;
+      }
+
+      const hasStartPosition = Number.isFinite(trip.lat) && Number.isFinite(trip.lng);
+      const hasSelectedPosition = Number.isFinite(trip.selected_location_lat) && Number.isFinite(trip.selected_location_lng);
+      const lat = hasStartPosition ? trip.lat : trip.selected_location_lat;
+      const lng = hasStartPosition ? trip.lng : trip.selected_location_lng;
+      if (!hasStartPosition && !hasSelectedPosition) {
+        updateLocationSelector([], isEditModal);
+        if (!isEditModal && catchLocationCandidatesList) catchLocationCandidatesList.textContent = '釣行開始位置が未設定のため、地点候補を表示できません。任意座標は入力できます。';
+        return;
+      }
+
+      if (!isEditModal && catchLocationCandidatesList) catchLocationCandidatesList.textContent = '位置候補を読み込み中...';
+      try {
+        const candidates = await getNearestLocationCandidates(lat, lng);
+        if (draft !== trip || catchForm !== form) return;
+        if (!candidates.length) throw new Error('地点リストに候補がありません');
+        trip.start_location_candidates = candidates;
+        saveDraft(trip);
+        updateLocationSelector(candidates, isEditModal, trip.selected_location_name);
+      } catch (err) {
+        console.error('[CatchLocation] Failed to load candidates:', err);
+        if (draft !== trip || catchForm !== form) return;
+        updateLocationSelector([], isEditModal);
+        const message = '地点候補を取得できませんでした。通信や地点リストを確認してください。任意座標は入力できます。';
+        const status = isEditModal ? document.getElementById('locationCandidatesList') : catchLocationCandidatesList;
+        if (status) status.textContent = message;
+      }
+    }
+
     async function refreshLocationCandidates(isEditModal = false) {
+      const form = catchForm;
+      const exifLat = form.exif_lat;
+      const exifLng = form.exif_lng;
       if (catchForm.exif_lat === null || catchForm.exif_lng === null) {
         console.log('[refreshLocationCandidates] EXIF GPS not available');
         catchForm.location_candidates = [];
@@ -12446,6 +12602,7 @@
         });
         
         const waterTempResult = await fetchTodayWaterTempByNearest(catchForm.exif_lat, catchForm.exif_lng, targetDate);
+        if (catchForm !== form || form.exif_lat !== exifLat || form.exif_lng !== exifLng) return;
         
         console.log('[refreshLocationCandidates] API result received:', {
           hasResult: !!waterTempResult,
@@ -12455,7 +12612,15 @@
         
         if (waterTempResult) {
           catchForm.water_temp = waterTempResult;
-          const candidates = Array.isArray(waterTempResult.location_candidates) ? waterTempResult.location_candidates : [];
+          const candidates = Array.isArray(waterTempResult.location_candidates)
+            ? waterTempResult.location_candidates.map(c => ({
+                ...c,
+                name: c.point_name || c.name,
+                code: c.point_code || c.code,
+                latitude: c.latitude ?? c.lat,
+                longitude: c.longitude ?? c.lng ?? c.lon
+              })).slice(0, 5)
+            : [];
           catchForm.location_candidates = candidates;
           console.log('[refreshLocationCandidates] Updated location candidates:', {
             count: candidates.length,
@@ -12463,9 +12628,6 @@
             targetDate
           });
           // ★修正：デフォルト候補を適用する際に、targetDate を渡す
-          if (candidates.length > 0) {
-            applyLocationCandidateSelection(candidates[0], targetDate);
-          }
           updateLocationSelector(candidates, isEditModal);
           return;
         } else {
@@ -12479,6 +12641,7 @@
         });
       }
 
+      if (catchForm !== form || form.exif_lat !== exifLat || form.exif_lng !== exifLng) return;
       console.log('[refreshLocationCandidates] Setting empty candidates');
       catchForm.location_candidates = [];
       updateLocationSelector([], isEditModal);
@@ -12503,13 +12666,19 @@
       catchForm.location_source = 'selected';
       
       // ★追加：候補から座標を保存
-      if (typeof candidate.latitude === 'number' && typeof candidate.longitude === 'number') {
-        catchForm.location_lat = candidate.latitude;
-        catchForm.location_lng = candidate.longitude;
+      const lat = candidate.latitude ?? candidate.lat;
+      const lng = candidate.longitude ?? candidate.lng ?? candidate.lon;
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        catchForm.location_lat = lat;
+        catchForm.location_lng = lng;
         console.log('[applyLocationCandidateSelection] Location coordinates saved:', {
           lat: catchForm.location_lat,
           lng: catchForm.location_lng
         });
+      } else {
+        catchForm.location_lat = null;
+        catchForm.location_lng = null;
+        console.warn('[applyLocationCandidateSelection] Candidate has no valid coordinates:', candidate);
       }
       
       // ★修正：MUR SST の場合は「地点名[SST-MUR]」という形式で表示
@@ -12541,7 +12710,7 @@
     }
 
     // ★追加：ロケーション選択セクターの更新
-    function updateLocationSelector(candidates, isEditModal = false) {
+    function updateLocationSelector(candidates, isEditModal = false, preferredName = null, applyDefault = true) {
       let select;
 
       if (isEditModal) {
@@ -12556,12 +12725,21 @@
       }
 
       catchForm.location_candidates = Array.isArray(candidates) ? candidates : [];
+      const previousSelection = select.value;
+      const preserveSelection = catchForm.userSelectedLocation && (
+        previousSelection === CUSTOM_LOCATION_VALUE ||
+        catchForm.location_candidates.some(candidate => getLocationCandidateId(candidate) === previousSelection)
+      );
+      if (!isEditModal && catchLocationCandidatesList) catchLocationCandidatesList.textContent = '';
 
-      while (select.options.length > 1) {
-        select.options[1].remove();
+      while (select.options.length > 2) {
+        select.options[2].remove();
       }
 
       if (candidates && candidates.length > 0) {
+        if (!isEditModal && catchLocationCandidatesList && candidates.length < 5) {
+          catchLocationCandidatesList.textContent = `取得できた位置候補は${candidates.length}件です。`;
+        }
         candidates.forEach((c, idx) => {
           const candidateId = getLocationCandidateId(c);
           const opt = document.createElement('option');
@@ -12578,24 +12756,26 @@
         });
 
         // ★修正4：最寄りの候補（distance_km が最小）をデフォルト選択
-        let nearestCandidate = candidates[0];
-        if (candidates.length > 1) {
+        let nearestCandidate = candidates.find(c => c.name === preferredName) || candidates[0];
+        if (!preferredName && candidates.length > 1) {
           nearestCandidate = candidates.reduce((prev, curr) => {
             const prevDist = typeof prev.distance_km === 'number' ? prev.distance_km : Infinity;
             const currDist = typeof curr.distance_km === 'number' ? curr.distance_km : Infinity;
             return currDist < prevDist ? curr : prev;
           });
         }
-        if (nearestCandidate) {
+        if (nearestCandidate && !preserveSelection) {
           const nearestId = getLocationCandidateId(nearestCandidate);
           if (nearestId) {
             select.value = nearestId;
           }
-          applyLocationCandidateSelection(nearestCandidate);
+          if (applyDefault) applyLocationCandidateSelection(nearestCandidate);
         }
-      } else {
+      } else if (!preserveSelection) {
         select.value = '';
       }
+      if (preserveSelection) select.value = previousSelection;
+      customLocationElements(isEditModal).container.classList.toggle('hidden', select.value !== CUSTOM_LOCATION_VALUE);
     }
 
     // ★追加：ロケーション選択イベントリスナー
@@ -12604,6 +12784,11 @@
       
       if (select) {
         select.addEventListener('change', function() {
+          if (this.value === CUSTOM_LOCATION_VALUE) {
+            selectCustomLocation(true);
+            return;
+          }
+          customLocationElements(true).container.classList.add('hidden');
           if (!this.value) return;
           const candidate = catchForm.location_candidates?.find(c => getLocationCandidateId(c) === this.value);
           if (candidate) {
@@ -12624,10 +12809,16 @@
       if (catchLocationSelect) {
         catchLocationSelect.addEventListener('change', async function() {
           console.log('[catchLocationSelect change] value:', this.value);
+          if (this.value === CUSTOM_LOCATION_VALUE) {
+            selectCustomLocation(false);
+            return;
+          }
+          customLocationElements(false).container.classList.add('hidden');
           if (!this.value) return;
           const candidate = catchForm.location_candidates?.find(c => getLocationCandidateId(c) === this.value);
           console.log('[catchLocationSelect change] found candidate:', candidate);
           if (candidate) {
+            const form = catchForm;
             // ★追加：ユーザーが選択したことをマーク
             catchForm.userSelectedLocation = true;
             console.log('[catchLocationSelect change] User selected location:', candidate.name);
@@ -12671,6 +12862,7 @@
                   }
                 }
                 
+                if (catchForm !== form || this.value !== getLocationCandidateId(candidate)) return;
                 if (waterTemp && (waterTemp.temperature_c != null)) {
                   const base = catchForm.water_temp || {};
                   catchForm.water_temp = {
@@ -12705,11 +12897,24 @@
       }
     })();
 
+    [false, true].forEach(isEditModal => {
+      const elements = customLocationElements(isEditModal);
+      [elements.lat, elements.lng].forEach(input => {
+        input.addEventListener('input', () => {
+          if (elements.select.value === CUSTOM_LOCATION_VALUE) {
+            catchForm.userSelectedLocation = true;
+            syncCustomLocation(isEditModal);
+          }
+        });
+      });
+    });
+
     // ★追加：編集フォーム用写真選択イベントリスナー
     if (document.getElementById('editFormCatchPhoto')) {
       document.getElementById('editFormCatchPhoto').addEventListener('change', async function() {
         if (this.files && this.files[0]) {
-          await handlePhotoSelect(this.files[0], true);  // isEditModal=true
+          pendingEditPhotoSelection = handlePhotoSelect(this.files[0], true);
+          await pendingEditPhotoSelection;
         }
       });
     }
@@ -12718,13 +12923,8 @@
     if (inpPhoto) {
       inpPhoto.addEventListener('change', async function() {
         if (this.files && this.files[0]) {
-          // ファイル名を表示
-          const photoFileName = document.getElementById('photoFileName');
-          const photoFileNameText = document.getElementById('photoFileNameText');
-          if (photoFileNameText) photoFileNameText.textContent = this.files[0].name;
-          if (photoFileName) photoFileName.classList.remove('hidden');
-          
-          await handlePhotoSelect(this.files[0], false);  // isEditModal=false
+          pendingCatchPhotoSelection = handlePhotoSelect(this.files[0], false);
+          await pendingCatchPhotoSelection;
         }
       });
 
@@ -12740,6 +12940,7 @@
     async function submitCatch(){
       // ★修正：CONFIG初期化完了を待機（API呼び出し前の必須処理）
       await configInitPromise;
+      await pendingCatchPhotoSelection;
       const manualMetadata = manualCatchPhotoMetadata;
       const isEmptyValue = (v) => v === null || v === undefined || v === '';
       const toFiniteWaterTempOrNull = (v) => {
@@ -12755,6 +12956,10 @@
           hideUploadingOverlay();
           alert('魚種を入力してください。'); 
           return; 
+        }
+        if (!validateCustomLocation(false)) {
+          hideUploadingOverlay();
+          return;
         }
 
      // 手動釣行中も「未入力なら現在時刻で補完しない」
@@ -12901,7 +13106,8 @@
       if (treatAsManual && !editMode) {
         const hasExifTime = !!catchForm.timestamp;
         const hasExifPos = typeof catchForm.exif_lat === 'number' && typeof catchForm.exif_lng === 'number';
-        const hasManualFallbackPos = typeof draft.lat === 'number' && typeof draft.lng === 'number';
+        const hasManualFallbackPos = Number.isFinite(catchForm.location_lat) && Number.isFinite(catchForm.location_lng)
+          || Number.isFinite(draft.lat) && Number.isFinite(draft.lng);
         const canProceedByManualInput = hasExifTime && hasManualFallbackPos;
         if ((!hasExifTime || !hasExifPos) && !canProceedByManualInput) {
           hideUploadingOverlay();
@@ -12918,14 +13124,14 @@
       const weatherTargetDate = catchForm.timestamp || whenLocal || null;
       
       // ★修正：位置情報の優先順位を統一
-      // 1. ユーザー選択 > 2. 通常釣行の選択位置 > 3. 手動釣行時のEXIF > 4. GPS
+      // 1. 釣果の選択位置 > 2. 通常釣行の選択位置 > 3. 手動釣行時のEXIF > 4. GPS
       const isManualMode = draft.manualStarted || manualCatchMode;
       let primaryLat, primaryLng, locationSource;
       
-      if (catchForm.userSelectedLocation && typeof catchForm.location_lat === 'number' && typeof catchForm.location_lng === 'number') {
+      if (Number.isFinite(catchForm.location_lat) && Number.isFinite(catchForm.location_lng)) {
         primaryLat = catchForm.location_lat;
         primaryLng = catchForm.location_lng;
-        locationSource = 'user-selected';
+        locationSource = 'catch-location';
       } else if (!isManualMode && typeof draft.selected_location_lat === 'number' && typeof draft.selected_location_lng === 'number') {
         primaryLat = draft.selected_location_lat;
         primaryLng = draft.selected_location_lng;
@@ -12974,7 +13180,7 @@
       catchForm.tide_low_times   = null;
 
       // ★修正：EXIFから座標が抽出されている場合は、その座標を優先的に使用
-      // 優先順位：ユーザー選択 > 通常釣行の選択位置 > 手動釣行時のEXIF > GPS
+      // 優先順位：釣果の選択位置 > 通常釣行の選択位置 > 手動釣行時のEXIF > GPS
       // primaryLat/Lngは上で既に決定されている
       const tideCalcLat = primaryLat;
       const tideCalcLng = primaryLng;
@@ -13744,6 +13950,7 @@
       
       return {
         action: action,  // ★追加：アクション（'create' または 'update'）
+        catch_location_priority: 'selected',
         request_id: d.upload_request_id,
         tripId: d.tripId,
         status: d.status,
@@ -13764,16 +13971,15 @@
           // ★補完：既存釣果から不足フィールドを補完
           const sw = c.weather || d.start_weather || {};
           const hasNum = (v) => typeof v === 'number' && isFinite(v);
-          const catchLat = hasNum(c.location_lat)
-            ? c.location_lat
-            : (hasNum(c.exif_lat)
-              ? c.exif_lat
-              : (hasNum(d.selected_location_lat) ? d.selected_location_lat : null));
-          const catchLng = hasNum(c.location_lng)
-            ? c.location_lng
-            : (hasNum(c.exif_lng)
-              ? c.exif_lng
-              : (hasNum(d.selected_location_lng) ? d.selected_location_lng : null));
+          const catchPosition = hasNum(c.location_lat) && hasNum(c.location_lng)
+            ? { lat: c.location_lat, lng: c.location_lng }
+            : (hasNum(c.exif_lat) && hasNum(c.exif_lng)
+              ? { lat: c.exif_lat, lng: c.exif_lng }
+              : (hasNum(d.selected_location_lat) && hasNum(d.selected_location_lng)
+                ? { lat: d.selected_location_lat, lng: d.selected_location_lng }
+                : null));
+          const catchLat = catchPosition?.lat ?? null;
+          const catchLng = catchPosition?.lng ?? null;
           const tide = c.tide_name && c.tide_harbor_name ? {
             tide_name: c.tide_name,
             tide_harbor_name: c.tide_harbor_name,
@@ -15205,8 +15411,7 @@
             !hasExifDate ? '撮影日時' : null,
             !hasExifGps ? '位置情報' : null
           ].filter(Boolean).join(' / ');
-          alert(`EXIFの${reason}を取得できませんでした。\nEXIF付き写真を選択するか、写真をスキップして手動入力してください。`);
-          return;
+          alert(`EXIFの${reason}を取得できませんでした。\n入力画面で不足している項目を設定してください。`);
         }
         const upload = await uploadPhotoToDrive(file);
         const previewUrl = manualPhotoPreviewImg?.src || await fileToDataURL(file);
@@ -15259,6 +15464,10 @@
         water_temp: null,
         location_candidates: []
       };
+      photoSelectionVersion++;
+      pendingCatchPhotoSelection = Promise.resolve();
+      resetCustomLocationInputs(false);
+      updateLocationSelector([], false);
 
       const metadata = manualCatchPhotoMetadata;
       if (metadata) {
@@ -15312,14 +15521,13 @@
         imgPreview.classList.add('hidden');
       }
 
-      // ★修正：候補取得を await で同期化（完了するまで待機）
-      console.log(`[📋 MODAL INIT] Fetching candidates...`);
-      
-      try {
+      await loadCatchLocationCandidates();
+      if (!catchForm.location_candidates.length && Number.isFinite(catchForm.exif_lat) && Number.isFinite(catchForm.exif_lng)) {
         await refreshLocationCandidates(false);
-        console.log(`[✅ CANDIDATES READY] Fetch completed, showing modal`);
-      } catch (err) {
-        console.warn('[⚠️ CANDIDATES] Fetch failed:', err?.message || err);
+      }
+      if (Number.isFinite(catchForm.exif_lat) && Number.isFinite(catchForm.exif_lng)
+          && Math.abs(catchForm.exif_lat) <= 90 && Math.abs(catchForm.exif_lng) <= 180) {
+        selectCustomLocation(false, catchForm.exif_lat, catchForm.exif_lng);
       }
       
       // モーダル表示は候補取得完了後
@@ -17318,6 +17526,15 @@
           return;
         }
         // 釣果追加フォームを表示
+        resetEditCatchState();
+        catchForm = { id: uuid(), exif_date: null, exif_date_formatted: null, exif_lat: null, exif_lng: null,
+          location_name: null, location_source: null, location_lat: null, location_lng: null,
+          location_candidates: [], userSelectedLocation: false, water_temp: null };
+        photoSelectionVersion++;
+        pendingEditPhotoSelection = Promise.resolve();
+        resetCustomLocationInputs(true);
+        updateLocationSelector([], true);
+        loadCatchLocationCandidates(true);
         const formSection = document.getElementById('editCatchFormSection');
         if (formSection) {
           formSection.classList.remove('hidden');
@@ -17740,6 +17957,7 @@
       btnSaveCatchFormInEdit.onclick = async () => {
         // ★修正：CONFIG初期化完了を待機（API呼び出し前の必須処理）
         await configInitPromise;
+        await pendingEditPhotoSelection;
         
         // ★修正（v1.5.5）：グローバル変数から状態を取得
         const state = getEditCatchState();
@@ -17768,6 +17986,7 @@
           alert('魚種を入力してください');
           return;
         }
+        if (!validateCustomLocation(true)) return;
         if (timeInput && !parseDateTimeSelectorValue(timeInput)) {
           alert('釣果日時を正しく選択してください。');
           return;
@@ -17790,6 +18009,10 @@
             exif_date_formatted: catchForm.exif_date_formatted ?? null,
             exif_lat: catchForm.exif_lat ?? null,
             exif_lng: catchForm.exif_lng ?? null,
+            location_name: catchForm.location_name ?? null,
+            location_source: catchForm.location_source ?? null,
+            location_lat: catchForm.location_lat ?? null,
+            location_lng: catchForm.location_lng ?? null,
             
             // ★追加：天気情報（釣行の開始天気から初期設定）
             wx_temp: draft.start_weather?.temp ?? null,
@@ -17982,10 +18205,12 @@
           if (isEditing && editingIndex >= 0 && editingIndex < draft.catches.length) {
             // ★編集モード：既存釣果を上書き
             const existingCatch = draft.catches[editingIndex];
-            if (newCatch.exif_date == null) newCatch.exif_date = existingCatch.exif_date ?? null;
-            if (newCatch.exif_date_formatted == null) newCatch.exif_date_formatted = existingCatch.exif_date_formatted ?? null;
-            if (newCatch.exif_lat == null) newCatch.exif_lat = existingCatch.exif_lat ?? null;
-            if (newCatch.exif_lng == null) newCatch.exif_lng = existingCatch.exif_lng ?? null;
+            if (!photoInput.files || !photoInput.files.length) {
+              if (newCatch.exif_date == null) newCatch.exif_date = existingCatch.exif_date ?? null;
+              if (newCatch.exif_date_formatted == null) newCatch.exif_date_formatted = existingCatch.exif_date_formatted ?? null;
+              if (newCatch.exif_lat == null) newCatch.exif_lat = existingCatch.exif_lat ?? null;
+              if (newCatch.exif_lng == null) newCatch.exif_lng = existingCatch.exif_lng ?? null;
+            }
             newCatch.id = existingCatch.id;  // IDは保持
             draft.catches[editingIndex] = newCatch;
             console.log('[SaveButton] DEBUG - 編集モード実行（上書き）:', {
@@ -18108,6 +18333,12 @@
                 
                 // ★修正（v1.5.5）：datasetではなくグローバル変数を使用
                 setEditCatchState(true, i);
+                catchForm = { ...catchObjTemp, userSelectedLocation: false };
+                const activeCatchForm = catchForm;
+                photoSelectionVersion++;
+                pendingEditPhotoSelection = Promise.resolve();
+                resetCustomLocationInputs(true);
+                restoreCatchLocationSelection(catchObjTemp, [], true);
                 
                 // ★追加（v1.5.5デバッガー）：設定後の値を確認
                 const stateTemp = getEditCatchState();
@@ -18157,6 +18388,7 @@
                   try {
                     console.log('[EditButton-TripEdit] Fetching water temp from:', { locLat, locLng });
                     const waterTempResult = await fetchTodayWaterTempByNearest(locLat, locLng);
+                    if (catchForm !== activeCatchForm) return;
                     console.log('[EditButton-TripEdit] waterTempResult received:', { 
                       hasResult: !!waterTempResult,
                       hasCandidates: !!waterTempResult?.location_candidates,
@@ -18167,8 +18399,8 @@
                     const candidates = Array.isArray(waterTempResult?.location_candidates) 
                       ? waterTempResult.location_candidates.map(cand => ({
                           name: cand.point_name || cand.name || '位置' + (waterTempResult.location_candidates.indexOf(cand) + 1),
-                          lat: cand.latitude,
-                          lng: cand.longitude,
+                          latitude: cand.latitude ?? cand.lat,
+                          longitude: cand.longitude ?? cand.lng ?? cand.lon,
                           code: cand.point_code || cand.code || null,
                           distance_km: cand.distance_km,
                           temperature_c: cand.temperature_c
@@ -18176,26 +18408,8 @@
                       : [];
                     console.log('[EditButton-TripEdit] Mapped candidates:', { count: candidates.length, candidates });
                     console.log('[EditButton-TripEdit] Calling updateLocationSelector with isEditModal=true');
-                    updateLocationSelector(candidates, true);  // editFormLocationSelect用
-                    
-                    // ★追加：既存の location_name を選択状態にする
-                    if (catchObjTemp.location_name && candidates.length > 0) {
-                      const matchingCandidate = candidates.find(cand => cand.name === catchObjTemp.location_name);
-                      console.log('[EditButton-TripEdit] Looking for existing location:', { 
-                        existingName: catchObjTemp.location_name,
-                        foundMatch: !!matchingCandidate
-                      });
-                      if (matchingCandidate) {
-                        const candidateId = getLocationCandidateId(matchingCandidate);
-                        if (candidateId) {
-                          const editFormLocationSelectElement = document.getElementById('editFormLocationSelect');
-                          if (editFormLocationSelectElement) {
-                            editFormLocationSelectElement.value = candidateId;
-                            console.log('[EditButton-TripEdit] Existing location selected:', { name: catchObjTemp.location_name, value: candidateId });
-                          }
-                        }
-                      }
-                    }
+                    if (catchForm.userSelectedLocation) updateLocationSelector(candidates, true, catchObjTemp.location_name, false);
+                    else restoreCatchLocationSelection(catchObjTemp, candidates, true);
                   } catch (err) {
                     console.warn('[EditButton-TripEdit] Failed to fetch location candidates:', err?.message || err);
                   }
