@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="description" content="釣行の記録、釣果の管理、潮汐情報の自動取得ができるPWAアプリケーション" />
-  <link rel="manifest" href="./manifest_v5.json?v=5.0.0">
+  <link rel="manifest" href="./manifest_v5.json?v=5.0.1">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" type="image/png" href="./icon-192.png" sizes="192x192">
   <link rel="icon" type="image/png" href="./icon-512.png" sizes="512x512">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Fishing Log">
-  <!-- ★Version: 5.0.0 - GPSロギング機能追加 -->
-  <!-- ★Updates: ルアーピッカータップ導線短縮、検索フィルター適用ロジック改善、離脱時フィルターリセット -->
-  <title>Fishing Log V5.0.0（PWAフロント / コンパクトUI）</title>
+  <!-- ★Version: 5.0.1 - 日時入力・釣果位置・PWA表示の改善 -->
+  <!-- ★Updates: 日時フォーム統一、釣果位置選択、iOS PWAヘッダー対応 -->
+  <title>Fishing Log V5.0.1（PWAフロント / コンパクトUI）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,9 +25,50 @@
       font-size: 16px !important;
     }
 
-    #catchModal #inpCatchTime {
+    #catchModal #inpCatchTime [data-part="trigger"] {
       box-sizing: border-box;
-      height: 42px;
+      min-height: 42px;
+    }
+
+    .date-time-calendar {
+      grid-template-rows: repeat(6, 40px);
+    }
+
+    .rounded-2xl:is(.overflow-auto, .overflow-y-auto, .overflow-x-auto)::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+
+    .rounded-2xl:is(.overflow-auto, .overflow-y-auto, .overflow-x-auto)::-webkit-scrollbar-track,
+    .rounded-2xl:is(.overflow-auto, .overflow-y-auto, .overflow-x-auto)::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    .rounded-2xl:is(.overflow-auto, .overflow-y-auto, .overflow-x-auto)::-webkit-scrollbar-track:vertical {
+      margin: 16px 0;
+    }
+
+    .rounded-2xl:is(.overflow-auto, .overflow-y-auto, .overflow-x-auto)::-webkit-scrollbar-track:horizontal {
+      margin: 0 16px;
+    }
+
+    .rounded-2xl:is(.overflow-auto, .overflow-y-auto, .overflow-x-auto)::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      background-clip: padding-box;
+      border: 3px solid transparent;
+      border-radius: 9999px;
+    }
+
+    .rounded-2xl:is(.overflow-auto, .overflow-y-auto, .overflow-x-auto)::-webkit-scrollbar-button {
+      display: none;
+    }
+
+    @supports not selector(::-webkit-scrollbar) {
+      .rounded-2xl:is(.overflow-auto, .overflow-y-auto, .overflow-x-auto) {
+        scrollbar-width: thin;
+        scrollbar-color: #94a3b8 transparent;
+        clip-path: inset(0 round 1rem);
+      }
     }
 
     .date-time-wheel {
@@ -50,134 +91,6 @@
       scroll-snap-align: center;
     }
 
-    /* iOS Safari: topic time input clipping workaround */
-    @supports (-webkit-touch-callout: none) {
-      #topicModal .topic-time-wrap {
-        padding-right: 0;
-      }
-
-      #topicModal .topic-time-shell {
-        margin-top: 0.25rem;
-        border: 1px solid rgb(51 65 85);
-        border-radius: 0.75rem;
-        background: rgb(2 6 23);
-        overflow: hidden;
-        padding-right: 4px;
-      }
-
-      #topicModal #inpTopicTime[type="time"] {
-        -webkit-appearance: none;
-        appearance: none;
-        display: block;
-        box-sizing: border-box;
-        width: -webkit-fill-available;
-        width: 100%;
-        max-width: 100% !important;
-        min-width: 0;
-        min-inline-size: 0;
-        margin-right: 0;
-        border: 0;
-        border-radius: 0;
-        background: transparent;
-        padding-right: 1rem;
-        font-variant-numeric: tabular-nums;
-      }
-
-      #topicModal #inpTopicTime[type="time"]::-webkit-date-and-time-value {
-        text-align: left;
-      }
-
-      #topicModal #inpTopicTime[type="time"]::-webkit-datetime-edit,
-      #topicModal #inpTopicTime[type="time"]::-webkit-datetime-edit-fields-wrapper {
-        padding: 0;
-      }
-
-      #topicModal #inpTopicTime[type="time"]::-webkit-calendar-picker-indicator {
-        margin: 0;
-        padding-left: 2px;
-      }
-
-      #locationSelectionModal #inpLocationStartTime[type="time"] {
-        -webkit-appearance: none;
-        appearance: none;
-        display: block;
-        box-sizing: border-box;
-        width: -webkit-fill-available;
-        width: 100%;
-        max-width: 100% !important;
-        min-width: 0;
-        min-inline-size: 0;
-      }
-
-      #locationSelectionModal #inpLocationStartTime[type="time"]::-webkit-date-and-time-value {
-        text-align: left;
-      }
-
-      #locationSelectionModal #inpLocationStartTime[type="time"]::-webkit-datetime-edit,
-      #locationSelectionModal #inpLocationStartTime[type="time"]::-webkit-datetime-edit-fields-wrapper {
-        padding: 0;
-      }
-
-      #locationSelectionModal #inpLocationStartTime[type="time"]::-webkit-calendar-picker-indicator {
-        margin: 0;
-      }
-
-      #tripModal #inpTripStart[type="datetime-local"],
-      #tripModal #inpTripEnd[type="datetime-local"] {
-        -webkit-appearance: none;
-        appearance: none;
-        display: block;
-        box-sizing: border-box;
-        width: -webkit-fill-available;
-        width: 100%;
-        max-width: 100% !important;
-        min-width: 0;
-        min-inline-size: 0;
-      }
-
-      #tripModal #inpTripStart[type="datetime-local"]::-webkit-date-and-time-value,
-      #tripModal #inpTripEnd[type="datetime-local"]::-webkit-date-and-time-value {
-        text-align: left;
-      }
-
-      #tripModal #inpTripStart[type="datetime-local"]::-webkit-datetime-edit,
-      #tripModal #inpTripStart[type="datetime-local"]::-webkit-datetime-edit-fields-wrapper,
-      #tripModal #inpTripEnd[type="datetime-local"]::-webkit-datetime-edit,
-      #tripModal #inpTripEnd[type="datetime-local"]::-webkit-datetime-edit-fields-wrapper {
-        padding: 0;
-      }
-
-      #tripModal #inpTripStart[type="datetime-local"]::-webkit-calendar-picker-indicator,
-      #tripModal #inpTripEnd[type="datetime-local"]::-webkit-calendar-picker-indicator {
-        margin: 0;
-      }
-
-      #catchModal #inpCatchTime[type="datetime-local"] {
-        -webkit-appearance: none;
-        appearance: none;
-        display: block;
-        box-sizing: border-box;
-        width: -webkit-fill-available;
-        width: 100%;
-        max-width: 100% !important;
-        min-width: 0;
-        min-inline-size: 0;
-      }
-
-      #catchModal #inpCatchTime[type="datetime-local"]::-webkit-date-and-time-value {
-        text-align: left;
-      }
-
-      #catchModal #inpCatchTime[type="datetime-local"]::-webkit-datetime-edit,
-      #catchModal #inpCatchTime[type="datetime-local"]::-webkit-datetime-edit-fields-wrapper {
-        padding: 0;
-      }
-
-      #catchModal #inpCatchTime[type="datetime-local"]::-webkit-calendar-picker-indicator {
-        margin: 0;
-      }
-    }
-    
     /* ★追加：ピンチズーム完全無効化 */
     body {
       touch-action: manipulation;
@@ -911,7 +824,7 @@
         </div>
         <h1 class="absolute left-1/2 -translate-x-1/2 text-center text-[25px] font-bold whitespace-nowrap pointer-events-none">Fishing Log</h1>
         <div class="shrink-0 text-xs text-slate-500 font-semibold">
-          <span id="versionInfo">V5.0.0</span>
+          <span id="versionInfo">V5.0.1</span>
         </div>
       </div>
     </div>
@@ -1560,9 +1473,9 @@
         <button id="btnCloseModal" class="text-slate-400 hover:text-slate-200">×</button>
       </div>
       <div class="space-y-3">
-        <label class="block"><span class="text-sm text-slate-300">時刻</span>
-          <input id="inpCatchTime" type="datetime-local" step="60" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2" />
-        </label>
+        <div class="block"><span class="text-sm text-slate-300">日時</span>
+          <div id="inpCatchTime" aria-label="釣果日時" class="mt-1"></div>
+        </div>
         <div id="photoFieldWrapper" class="block">
           <div class="block"><span class="text-sm text-slate-300">写真</span>
             <input id="inpPhoto" type="file" accept="image/*" class="hidden" />
@@ -1651,10 +1564,10 @@
       <div id="locationSelectionContent" class="space-y-2">
         <p class="text-sm text-slate-400">読込中...</p>
       </div>
-      <label class="block mt-3">
+      <div class="block mt-3">
         <span class="text-sm text-slate-300">釣行開始時刻</span>
-        <input id="inpLocationStartTime" type="time" class="mt-1 w-full min-w-0 max-w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2" />
-      </label>
+        <div id="inpLocationStartTime" aria-label="釣行開始時刻" class="mt-1"></div>
+      </div>
       <div class="flex gap-2 mt-4">
         <button id="btnConfirmLocation" class="flex-1 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-500 font-semibold transition text-white" type="button">確定</button>
       </div>
@@ -1669,12 +1582,10 @@
         <button id="btnCloseTopicModal" class="text-slate-400 hover:text-slate-200">×</button>
       </div>
       <div class="space-y-3">
-        <label class="block topic-time-wrap">
+        <div class="block">
           <span class="text-sm text-slate-300">時刻</span>
-          <div class="topic-time-shell">
-            <input id="inpTopicTime" type="time" class="w-full min-w-0 max-w-full px-3" style="padding-top:0.4rem;padding-bottom:0.4rem;" />
-          </div>
-        </label>
+          <div id="inpTopicTime" aria-label="トピック時刻" class="mt-1"></div>
+        </div>
         <label class="block">
           <span class="text-sm text-slate-300">カテゴリ</span>
           <input id="inpTopicCategory" type="text" readonly class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 text-slate-400" style="padding-top:0.4rem;padding-bottom:0.4rem;" />
@@ -1801,12 +1712,17 @@
         <div class="block"><span class="text-sm text-slate-300">終了日時（未入力の場合、終了時に再確認）</span>
           <div id="inpTripEnd" role="group" aria-label="終了日時" class="mt-1"></div>
         </div>
-        <!-- ★追加：マップから港選択ボタン（常時表示） -->
-        <button type="button" onclick="(async () => { await openMapModalForManualTrip(parseFloat(inpTripLat.value) || 34.6165, parseFloat(inpTripLng.value) || 135.0224, (port) => { inpTripLat.value = port.lat; inpTripLng.value = port.lon; }); })()" class="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition flex items-center justify-center gap-2">
-          📍 マップから港を選択
-        </button>
+        <div class="flex items-stretch gap-2">
+          <button id="btnSelectManualTripLocation" type="button" class="shrink-0 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition">
+            📍 マップから選択
+          </button>
+          <div class="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2" role="status" aria-live="polite">
+            <div id="manualTripLocationName" class="text-sm text-slate-100 break-words">未選択</div>
+            <div id="manualTripLocationCoords" class="hidden mt-1 text-xs text-slate-400 break-words"></div>
+          </div>
+        </div>
         <details class="rounded-xl border border-slate-700 bg-slate-950 p-3">
-          <summary class="cursor-pointer text-sm text-slate-300 font-semibold">▶ 緯度経度を入力</summary>
+          <summary class="cursor-pointer text-sm text-slate-300 font-semibold"> 緯度経度を入力</summary>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
             <label class="block">
               <span class="text-sm text-slate-300">緯度（任意）</span>
@@ -2522,12 +2438,6 @@
       return `${d.getFullYear()}/${pad(d.getMonth()+1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
 
-    function toDatetimeLocalValue(d){
-      if (!d || isNaN(d.getTime())) return '';
-      const pad = n => String(n).padStart(2,'0');
-      return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    }
-
     // ★追加（v1.5.2b）：ISO タイムスタンプ文字列の秒を 00 に正規化
     function normalizeTimestampSeconds(timestamp) {
       if (!timestamp || typeof timestamp !== 'string') return timestamp;
@@ -2541,7 +2451,7 @@
       return timestamp;
     }
 
-    function initDateTimeSelector(group){
+    function initDateTimeSelector(group, timeOnly = false){
       const label = group.getAttribute('aria-label') || '日時';
       const button = document.createElement('button');
       button.type = 'button';
@@ -2549,10 +2459,11 @@
       button.setAttribute('aria-label', `${label}を選択`);
       button.setAttribute('aria-haspopup', 'dialog');
       button.className = 'w-full min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-left text-sm';
-      button.textContent = '日付と時刻を選択';
+      button.textContent = timeOnly ? '時刻を選択' : '日付と時刻を選択';
       button.addEventListener('click', () => openDateTimePicker(group));
       group.replaceChildren(button);
       group.dataset.dateTimeValue = '';
+      group.dataset.timeOnly = String(timeOnly);
     }
 
     function getDateTimeSelectorValue(group){
@@ -2563,8 +2474,12 @@
       const raw = String(value || '');
       group.dataset.dateTimeValue = raw;
       const button = group.querySelector('[data-part="trigger"]');
-      button.textContent = raw || '日付と時刻を選択';
+      button.textContent = raw || (group.dataset.timeOnly === 'true' ? '時刻を選択' : '日付と時刻を選択');
       button.setAttribute('aria-label', `${group.getAttribute('aria-label') || '日時'}: ${raw || '未設定'}、選択`);
+    }
+
+    function setDateTimeSelectorReadOnly(group, readOnly){
+      group.querySelector('[data-part="trigger"]').disabled = readOnly;
     }
 
     let dateTimePicker = null;
@@ -2580,26 +2495,42 @@
       dialog.setAttribute('aria-labelledby', 'dateTimePickerTitle');
       dialog.innerHTML = `
         <h3 id="dateTimePickerTitle" class="font-semibold text-lg"></h3>
-        <div class="flex items-center justify-between mt-3">
-          <button type="button" data-action="previous" aria-label="前の月" class="px-3 py-2 rounded-lg border border-slate-700 disabled:opacity-30">‹</button>
-          <div class="flex items-center gap-2">
-            <select data-part="year" aria-label="年" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-sm"></select>
-            <select data-part="month" aria-label="月" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-sm"></select>
+        <div data-part="date-fields">
+          <div class="flex items-center justify-between mt-3">
+            <button type="button" data-action="previous" aria-label="前の月" class="px-3 py-2 rounded-lg border border-slate-700 disabled:opacity-30">‹</button>
+            <div class="flex items-center gap-2">
+              <select data-part="year" aria-label="年" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-sm"></select>
+              <select data-part="month" aria-label="月" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-sm"></select>
+            </div>
+            <button type="button" data-action="next" aria-label="次の月" class="px-3 py-2 rounded-lg border border-slate-700 disabled:opacity-30">›</button>
           </div>
-          <button type="button" data-action="next" aria-label="次の月" class="px-3 py-2 rounded-lg border border-slate-700 disabled:opacity-30">›</button>
+          <div class="grid grid-cols-7 text-center text-xs text-slate-400 mt-3" aria-hidden="true">
+            <span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span>
+          </div>
+          <div data-part="calendar" role="group" aria-label="日付" class="date-time-calendar grid grid-cols-7 gap-1 mt-1"></div>
+          <div data-part="selected-date" aria-live="polite" class="mt-2 text-sm text-slate-400"></div>
         </div>
-        <div class="grid grid-cols-7 text-center text-xs text-slate-400 mt-3" aria-hidden="true">
-          <span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span>
-        </div>
-        <div data-part="calendar" role="group" aria-label="日付" class="grid grid-cols-7 gap-1 mt-1"></div>
-        <div data-part="selected-date" aria-live="polite" class="mt-2 text-sm text-slate-400"></div>
         <div class="mt-4 text-sm">時刻</div>
-        <div class="relative mt-1 flex items-center justify-center rounded-xl border border-slate-700 bg-slate-950">
-          <div class="pointer-events-none absolute inset-x-2 top-10 h-10 rounded-lg border-y border-slate-700"></div>
-          <div data-part="hour-wheel" role="listbox" aria-label="時" tabindex="0" class="date-time-wheel w-20 text-center"></div>
-          <span aria-hidden="true">時</span>
-          <div data-part="minute-wheel" role="listbox" aria-label="分" tabindex="0" class="date-time-wheel w-20 text-center"></div>
-          <span aria-hidden="true">分</span>
+        <div class="mt-1 rounded-xl border border-slate-700 bg-slate-950">
+          <div class="flex items-center justify-center">
+            <button type="button" data-action="hour-up" aria-label="時を1増やす" class="h-8 w-20 text-sky-400 hover:text-sky-300">▲</button>
+            <span class="w-6" aria-hidden="true"></span>
+            <button type="button" data-action="minute-up" aria-label="分を1増やす" class="h-8 w-20 text-sky-400 hover:text-sky-300">▲</button>
+            <span class="w-6" aria-hidden="true"></span>
+          </div>
+          <div class="relative flex items-center justify-center">
+            <div class="pointer-events-none absolute inset-x-2 top-10 h-10 rounded-lg border-y border-slate-700"></div>
+            <div data-part="hour-wheel" role="listbox" aria-label="時" tabindex="0" class="date-time-wheel w-20 text-center"></div>
+            <span class="w-6 text-center" aria-hidden="true">時</span>
+            <div data-part="minute-wheel" role="listbox" aria-label="分" tabindex="0" class="date-time-wheel w-20 text-center"></div>
+            <span class="w-6 text-center" aria-hidden="true">分</span>
+          </div>
+          <div class="flex items-center justify-center">
+            <button type="button" data-action="hour-down" aria-label="時を1減らす" class="h-8 w-20 text-sky-400 hover:text-sky-300">▼</button>
+            <span class="w-6" aria-hidden="true"></span>
+            <button type="button" data-action="minute-down" aria-label="分を1減らす" class="h-8 w-20 text-sky-400 hover:text-sky-300">▼</button>
+            <span class="w-6" aria-hidden="true"></span>
+          </div>
         </div>
         <p data-part="error" role="alert" class="hidden mt-2 text-sm text-red-400"></p>
         <div class="grid grid-cols-3 gap-2 mt-4">
@@ -2609,6 +2540,7 @@
         </div>`;
       document.body.appendChild(dialog);
 
+      const dateFields = dialog.querySelector('[data-part="date-fields"]');
       const calendar = dialog.querySelector('[data-part="calendar"]');
       const yearSelect = dialog.querySelector('[data-part="year"]');
       const monthSelect = dialog.querySelector('[data-part="month"]');
@@ -2648,20 +2580,26 @@
       }
 
       function initTimeWheel(wheel, part, max){
-        for (let i = -1; i <= max; i++) {
+        for (let i = 0; i <= max; i++) {
           const option = document.createElement('button');
           option.type = 'button';
-          option.id = `dateTimePicker-${part}-${i + 1}`;
+          option.id = `dateTimePicker-${part}-${i}`;
           option.setAttribute('role', 'option');
-          option.setAttribute('aria-label', i < 0 ? '未選択' : `${pad(i)}${part === 'hour' ? '時' : '分'}`);
+          option.setAttribute('aria-label', `${pad(i)}${part === 'hour' ? '時' : '分'}`);
           option.setAttribute('aria-selected', 'false');
           option.tabIndex = -1;
-          option.dataset.value = i < 0 ? '' : pad(i);
+          option.dataset.value = pad(i);
           option.className = 'block w-full text-center text-slate-400';
-          option.textContent = i < 0 ? '--' : pad(i);
-          option.addEventListener('click', () => setWheelIndex(wheel, i + 1));
+          option.textContent = pad(i);
+          option.addEventListener('click', () => setWheelIndex(wheel, i));
           wheel.appendChild(option);
         }
+        dialog.querySelector(`[data-action="${part}-up"]`).addEventListener('click', () => {
+          setWheelIndex(wheel, Math.round(wheel.scrollTop / 40) + 1);
+        });
+        dialog.querySelector(`[data-action="${part}-down"]`).addEventListener('click', () => {
+          setWheelIndex(wheel, Math.round(wheel.scrollTop / 40) - 1);
+        });
         wheel.addEventListener('scroll', () => updateWheel(wheel), { passive: true });
         wheel.addEventListener('keydown', (event) => {
           const current = Math.round(wheel.scrollTop / 40);
@@ -2671,7 +2609,7 @@
           else if (event.key === 'PageUp') index = current - 5;
           else if (event.key === 'PageDown') index = current + 5;
           else if (event.key === 'Home') index = 0;
-          else if (event.key === 'End') index = max + 1;
+          else if (event.key === 'End') index = max;
           else return;
           event.preventDefault();
           setWheelIndex(wheel, index);
@@ -2761,9 +2699,12 @@
       dialog.querySelector('[data-action="confirm"]').addEventListener('click', () => {
         const hour = updateWheel(hourWheel);
         const minute = updateWheel(minuteWheel);
-        const value = `${selectedDate || '----/--/--'} ${hour || '--'}:${minute || '--'}`;
-        if (!parseDateTimeSelectorValue(value)) {
-          error.textContent = '日付と時刻を正しく選択してください。';
+        const timeOnly = group.dataset.timeOnly === 'true';
+        const time = `${hour || '--'}:${minute || '--'}`;
+        const value = timeOnly ? time : `${selectedDate || '----/--/--'} ${time}`;
+        const valid = timeOnly ? /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) : !!parseDateTimeSelectorValue(value);
+        if (!valid) {
+          error.textContent = timeOnly ? '時刻を正しく選択してください。' : '日付と時刻を正しく選択してください。';
           error.classList.remove('hidden');
           return;
         }
@@ -2778,6 +2719,8 @@
           group = target;
           dialog.querySelector('#dateTimePickerTitle').textContent = group.getAttribute('aria-label') || '日時を選択';
           const raw = getDateTimeSelectorValue(group);
+          const timeOnly = group.dataset.timeOnly === 'true';
+          dateFields.classList.toggle('hidden', timeOnly);
           const match = raw.match(/^(\d{4}|----)\/(\d{2}|--)\/(\d{2}|--) (\d{2}:\d{2}|--:--)$/);
           const now = new Date();
           maxMonth = now.getFullYear() * 12 + now.getMonth();
@@ -2786,12 +2729,12 @@
           viewMonth = year >= 1 && month >= 1 && month <= 12 ? year * 12 + month - 1 : maxMonth;
           const datePart = match && !match.slice(1, 4).some(part => part.includes('-')) ? match.slice(1, 4).join('/') : '';
           selectedDate = datePart && parseDateTimeSelectorValue(`${datePart} 12:00`) ? datePart : '';
-          const time = match && /^(\d{2}):(\d{2})$/.exec(match[4]);
+          const time = /^(\d{1,2}):(\d{2})$/.exec(timeOnly ? raw : (match ? match[4] : ''));
           error.classList.add('hidden');
-          renderCalendar();
+          if (!timeOnly) renderCalendar();
           dialog.showModal();
-          setWheelIndex(hourWheel, time && Number(time[1]) <= 23 ? Number(time[1]) + 1 : 0);
-          setWheelIndex(minuteWheel, time && Number(time[2]) <= 59 ? Number(time[2]) + 1 : 0);
+          setWheelIndex(hourWheel, time && Number(time[1]) <= 23 ? Number(time[1]) : 0);
+          setWheelIndex(minuteWheel, time && Number(time[2]) <= 59 ? Number(time[2]) : 0);
         }
       };
     }
@@ -5573,7 +5516,7 @@
     // ===== PWA: Service Worker 登録 =====
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw_v5.js?v=5.0.0', {
+        navigator.serviceWorker.register('./sw_v5.js?v=5.0.1', {
           scope: './'
         })
           .then(registration => {
@@ -6814,7 +6757,7 @@
       // 既存の“追加モーダル”をそのまま利用
       editMode=false; editingId=null; 
       catchForm={ id:uuid(), timestamp:nowIsoLocal(), species:'', size_cm:null, weight_g:null, method:'', photoPreviewUrl:undefined };
-      try{ inpCatchTime.value = toDatetimeLocalValue(new Date(catchForm.timestamp)); }catch{ inpCatchTime.value=''; }
+      setDateTimeSelectorValue(inpCatchTime, toLocalInputValue(new Date(catchForm.timestamp)));
       inpSpecies.value=''; inpSize.value=''; inpWeight.value=''; inpMethod.value=''; inpPhoto.value='';
       imgPreview.src=''; imgPreview.classList.add('hidden');
       openManualPhotoUploadModal();
@@ -11843,10 +11786,7 @@
       console.log('[LocationModal] 🟦 START showLocationSelectionModal', { lat, lng });
 
       if (inpLocationStartTime) {
-        const now = new Date();
-        const hh = String(now.getHours()).padStart(2, '0');
-        const mm = String(now.getMinutes()).padStart(2, '0');
-        inpLocationStartTime.value = `${hh}:${mm}`;
+        setDateTimeSelectorValue(inpLocationStartTime, '00:00');
       }
       
       try {
@@ -12091,7 +12031,7 @@
       pendingCatchPhotoSelection = Promise.resolve();
       resetCustomLocationInputs(false);
       if (photoFieldWrapper) photoFieldWrapper.classList.remove('hidden');
-      if (inpCatchTime) inpCatchTime.readOnly = false;
+      if (inpCatchTime) setDateTimeSelectorReadOnly(inpCatchTime, false);
 
       // ★修正：通常釣行も手動釣行も timestamp は null で統一
       // submitCatch() で EXIF/ユーザー入力/現時刻で決定されるため、ここでの初期化は不要
@@ -12103,7 +12043,7 @@
         catchForm={ id:uuid(), timestamp:null, species:'', size_cm:null, weight_g:null, method:'', photoPreviewUrl:undefined, exif_date:null, exif_date_formatted:null, exif_lat:null, exif_lng:null, location_name:null, location_source:null, location_lat:null, location_lng:null, water_temp:null, location_candidates: [], userSelectedLocation: false };
       }
       // UI 入力欄は常に空
-      try{ inpCatchTime.value=''; }catch{ inpCatchTime.value=''; }
+      setDateTimeSelectorValue(inpCatchTime, '');
 
       inpSpecies.value=''; inpSize.value=''; inpWeight.value=''; inpMethod.value=''; inpPhoto.value='';
       imgPreview.src=''; imgPreview.classList.add('hidden');
@@ -12145,7 +12085,7 @@
       restoreCatchLocationSelection(c, [], false);
       // ★追加：編集開始時の snapshot を保存（ロールバック用）
       catchFormSnapshot = JSON.parse(JSON.stringify(c));
-      try{ inpCatchTime.value = toDatetimeLocalValue(new Date(catchForm.timestamp)); }catch{ inpCatchTime.value=''; }
+      setDateTimeSelectorValue(inpCatchTime, toLocalInputValue(new Date(catchForm.timestamp)));
       inpSpecies.value=catchForm.species||''; inpSize.value=(catchForm.size_cm??''); inpWeight.value=(catchForm.weight_g??''); inpMethod.value=catchForm.method||'';
       inpPhoto.value=''; if (catchForm.photoPreviewUrl){ imgPreview.src=catchForm.photoPreviewUrl; imgPreview.classList.remove('hidden'); } else { imgPreview.src=''; imgPreview.classList.add('hidden'); }
 
@@ -12210,7 +12150,7 @@
 
       manualCatchPhotoMetadata = null;
       if (photoFieldWrapper) photoFieldWrapper.classList.remove('hidden');
-      if (inpCatchTime) inpCatchTime.readOnly = false;
+      if (inpCatchTime) setDateTimeSelectorReadOnly(inpCatchTime, false);
 
       catchModal.classList.remove('hidden');
     }
@@ -12330,7 +12270,7 @@
       editingId = null;
       
       // 入力フィールドをクリア
-      inpCatchTime.value = '';
+      setDateTimeSelectorValue(inpCatchTime, '');
       inpSpecies.value = '';
       inpSize.value = '';
       inpWeight.value = '';
@@ -12342,7 +12282,7 @@
       manualCatchPhotoMetadata = null;
       if (photoUploadModal) photoUploadModal.classList.add('hidden');
       if (photoFieldWrapper) photoFieldWrapper.classList.remove('hidden');
-      if (inpCatchTime) inpCatchTime.readOnly = false;
+      if (inpCatchTime) setDateTimeSelectorReadOnly(inpCatchTime, false);
       
       // ★修正: 釣行ステータスで分岐
       if (draft.status === 'active') {
@@ -12374,7 +12314,7 @@
       manualCatchPhotoMetadata = null;
       if (photoUploadModal) photoUploadModal.classList.add('hidden');
       if (photoFieldWrapper) photoFieldWrapper.classList.remove('hidden');
-      if (inpCatchTime) inpCatchTime.readOnly = false;
+      if (inpCatchTime) setDateTimeSelectorReadOnly(inpCatchTime, false);
       
       saveDraft(draft);
       
@@ -12965,8 +12905,9 @@
      // 手動釣行中も「未入力なら現在時刻で補完しない」
       const treatAsManual = manualCatchMode || !!draft.manualStarted; // ★追加
       let whenLocal = null;
-      if (inpCatchTime.value) {
-        const parsed = parseDisplayDatetime(inpCatchTime.value.trim());
+      const catchTimeValue = getDateTimeSelectorValue(inpCatchTime);
+      if (catchTimeValue) {
+        const parsed = parseDisplayDatetime(catchTimeValue);
         if (parsed) {
           whenLocal = toOffsetIsoLocal(parsed);
         }
@@ -13386,7 +13327,7 @@
       
       manualCatchPhotoMetadata = null;
       if (photoFieldWrapper) photoFieldWrapper.classList.remove('hidden');
-      if (inpCatchTime) inpCatchTime.readOnly = false;
+      if (inpCatchTime) setDateTimeSelectorReadOnly(inpCatchTime, false);
       saveDraft(draft);
       closeCatchModal();
 
@@ -13682,13 +13623,68 @@
     const inpLocationStartTime = document.getElementById('inpLocationStartTime');
     const inpTripLat  = document.getElementById('inpTripLat');
     const inpTripLng  = document.getElementById('inpTripLng');
+    const btnSelectManualTripLocation = document.getElementById('btnSelectManualTripLocation');
+    const manualTripLocationName = document.getElementById('manualTripLocationName');
+    const manualTripLocationCoords = document.getElementById('manualTripLocationCoords');
     const btnCloseTripModal = document.getElementById('btnCloseTripModal');
     const btnCancelTripModal = document.getElementById('btnCancelTripModal');
     const btnSaveTrip   = document.getElementById('btnSaveTrip');
 
-    [inpTripStart, inpTripEnd, editFormCatchTime, editTripStarted, editTripEnded]
+    let selectedManualTripLocation = null;
+
+    function updateManualTripLocationDisplay(){
+      const lat = inpTripLat.value === '' ? NaN : Number(inpTripLat.value);
+      const lng = inpTripLng.value === '' ? NaN : Number(inpTripLng.value);
+      const hasCoordinates = Number.isFinite(lat) && Number.isFinite(lng);
+      const selected = selectedManualTripLocation;
+      const selectedMatches = hasCoordinates && selected && selected.tripId === draft.tripId
+        && selected.lat === lat && selected.lng === lng;
+      const draftMatches = hasCoordinates && draft.selected_location_lat === lat && draft.selected_location_lng === lng;
+
+      manualTripLocationName.textContent = !hasCoordinates ? '未選択'
+        : selectedMatches ? selected.name
+        : draftMatches && draft.selected_location_name ? draft.selected_location_name
+        : '任意座標';
+      manualTripLocationCoords.textContent = hasCoordinates ? `${lat.toFixed(5)}, ${lng.toFixed(5)}` : '';
+      manualTripLocationCoords.classList.toggle('hidden', !hasCoordinates);
+    }
+
+    btnSelectManualTripLocation.onclick = async () => {
+      const lat = parseFloat(inpTripLat.value);
+      const lng = parseFloat(inpTripLng.value);
+      await openMapModalForManualTrip(
+        Number.isFinite(lat) ? lat : 34.6165,
+        Number.isFinite(lng) ? lng : 135.0224,
+        (port) => {
+          const selectedLat = port?.lat == null ? NaN : Number(port.lat);
+          const selectedLng = port?.lon == null ? NaN : Number(port.lon);
+          if (!Number.isFinite(selectedLat) || !Number.isFinite(selectedLng)) {
+            alert('選択した地点の座標を取得できませんでした。');
+            return;
+          }
+          inpTripLat.value = String(selectedLat);
+          inpTripLng.value = String(selectedLng);
+          selectedManualTripLocation = {
+            tripId: draft.tripId,
+            lat: selectedLat,
+            lng: selectedLng,
+            name: port.hn || port.pn || '選択した地点'
+          };
+          updateManualTripLocationDisplay();
+        }
+      );
+    };
+
+    [inpTripLat, inpTripLng].forEach((input) => {
+      input.addEventListener('input', updateManualTripLocationDisplay);
+    });
+
+    [inpTripStart, inpTripEnd, editFormCatchTime, editTripStarted, editTripEnded, inpCatchTime]
       .filter(Boolean)
-      .forEach(initDateTimeSelector);
+      .forEach((group) => initDateTimeSelector(group));
+    [inpLocationStartTime, document.getElementById('inpTopicTime')]
+      .filter(Boolean)
+      .forEach((group) => initDateTimeSelector(group, true));
 
     [
       editTripStarted,
@@ -13727,6 +13723,8 @@
         tripModal && tripModal.classList.add('hidden');
         showView('home');
       }
+      selectedManualTripLocation = null;
+      updateManualTripLocationDisplay();
       console.log('[tripModal] 🔓 Body overflow unlocked (btnCloseTripModal)');
     };
     
@@ -13753,6 +13751,8 @@
         tripModal && tripModal.classList.add('hidden');
         showView('home');
       }
+      selectedManualTripLocation = null;
+      updateManualTripLocationDisplay();
       console.log('[tripModal] 🔓 Body overflow unlocked (btnCancelTripModal)');
     };
     
@@ -15302,6 +15302,7 @@
       setDateTimeSelectorValue(inpTripEnd, reuseDraft && draft.endedAt ? toLocalInputValue(new Date(draft.endedAt)) : '');
       inpTripLat.value = typeof draft.lat === 'number' ? String(draft.lat) : '';
       inpTripLng.value = typeof draft.lng === 'number' ? String(draft.lng) : '';
+      updateManualTripLocationDisplay();
 
       // ★追加: 要素未挿入時の安全対策
       if (!tripModal) { alert('釣行入力モーダルのHTML（id="tripModal"）が見つかりません。HTMLを確認してください。'); return; }
@@ -15349,7 +15350,7 @@
       resetManualPhotoPreview();
       if (photoUploadModal) photoUploadModal.classList.add('hidden');
       if (photoFieldWrapper) photoFieldWrapper.classList.remove('hidden');
-      if (inpCatchTime) inpCatchTime.readOnly = false;
+      if (inpCatchTime) setDateTimeSelectorReadOnly(inpCatchTime, false);
 
       if (returnToTripEdit) {
         if (catchModal) catchModal.classList.add('hidden');
@@ -15490,15 +15491,15 @@
         if (metadata?.timestamp) {
           const parsed = new Date(metadata.timestamp);
           if (!isNaN(parsed.getTime())) {
-            inpCatchTime.value = toDatetimeLocalValue(parsed);
-            inpCatchTime.readOnly = true;
+            setDateTimeSelectorValue(inpCatchTime, toLocalInputValue(parsed));
+            setDateTimeSelectorReadOnly(inpCatchTime, true);
           } else {
-            inpCatchTime.value = '';
-            inpCatchTime.readOnly = false;
+            setDateTimeSelectorValue(inpCatchTime, '');
+            setDateTimeSelectorReadOnly(inpCatchTime, false);
           }
         } else {
-          inpCatchTime.value = '';
-          inpCatchTime.readOnly = false;
+          setDateTimeSelectorValue(inpCatchTime, '');
+          setDateTimeSelectorReadOnly(inpCatchTime, false);
         }
       }
 
@@ -15724,7 +15725,7 @@
       resetManualPhotoPreview();
       if (photoUploadModal) photoUploadModal.classList.add('hidden');
       if (photoFieldWrapper) photoFieldWrapper.classList.add('hidden');
-      if (inpCatchTime) inpCatchTime.readOnly = false;
+      if (inpCatchTime) setDateTimeSelectorReadOnly(inpCatchTime, false);
       await openManualCatchConfirmationModal();
     };
     if (btnUploadManualPhoto) btnUploadManualPhoto.onclick = handleManualPhotoUpload;
@@ -15756,8 +15757,9 @@
         }
 
         let startedAt = nowIsoLocal();
-        if (inpLocationStartTime && inpLocationStartTime.value) {
-          const parsedStart = parseDisplayDatetime(inpLocationStartTime.value.trim());
+        const startTimeValue = inpLocationStartTime ? getDateTimeSelectorValue(inpLocationStartTime) : '';
+        if (startTimeValue) {
+          const parsedStart = parseDisplayDatetime(startTimeValue);
           if (!parsedStart) {
             alert('開始時刻の形式が正しくありません。hh:mm で入力してください。');
             return;
@@ -16714,13 +16716,8 @@
     let editingTopicId = null;
 
     function openTopicModal(category, defaultTime = null) {
-      // 現在時刻を設定
-      const now = new Date();
-      const hours = String(now.getHours()).padStart(2, '0');
-      const minutes = String(now.getMinutes()).padStart(2, '0');
-      const fallbackTime = `${hours}:${minutes}`;
       const hasDefaultTime = typeof defaultTime === 'string' && /^(\d{1,2}):(\d{2})$/.test(defaultTime);
-      inpTopicTime.value = hasDefaultTime ? defaultTime : fallbackTime;
+      setDateTimeSelectorValue(inpTopicTime, hasDefaultTime ? defaultTime : '00:00');
       inpTopicCategory.value = category;
       inpTopicContent.value = '';
       syncTopicLureUi(category, '');
@@ -16737,7 +16734,7 @@
         return;
       }
       const topic = topics[idx];
-      inpTopicTime.value = topic.time || '';
+      setDateTimeSelectorValue(inpTopicTime, topic.time || '');
       inpTopicCategory.value = topic.category || '';
       inpTopicContent.value = topic.content || '';
       syncTopicLureUi(topic.category || '', topic.content || '');
@@ -16756,7 +16753,7 @@
     btnCancelTopic.onclick = closeTopicModal;
 
     btnSaveTopic.onclick = async () => {
-      const time = inpTopicTime.value;
+      const time = getDateTimeSelectorValue(inpTopicTime);
       const category = inpTopicCategory.value;
       const memoContent = inpTopicContent.value.trim();
       const lureInput = normalizeLureNameInput(inpLureName?.value || '');
