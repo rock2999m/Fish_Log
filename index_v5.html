@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="description" content="釣行の記録、釣果の管理、潮汐情報の自動取得ができるPWAアプリケーション" />
-  <link rel="manifest" href="./manifest_v5.json?v=5.0.1">
+  <link rel="manifest" href="./manifest_v5.json?v=5.0.2">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" type="image/png" href="./icon-192.png" sizes="192x192">
   <link rel="icon" type="image/png" href="./icon-512.png" sizes="512x512">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Fishing Log">
-  <!-- ★Version: 5.0.1 - 日時入力・釣果位置・PWA表示の改善 -->
-  <!-- ★Updates: 日時フォーム統一、釣果位置選択、iOS PWAヘッダー対応 -->
-  <title>Fishing Log V5.0.1（PWAフロント / コンパクトUI）</title>
+  <!-- ★Version: 5.0.2 - 視認性・操作性の改善 -->
+  <!-- ★Updates: ボタン色の統一、操作領域・フォーカス表示、釣行開始時刻の修正 -->
+  <title>Fishing Log V5.0.2（PWAフロント / コンパクトUI）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -27,7 +27,7 @@
 
     #catchModal #inpCatchTime [data-part="trigger"] {
       box-sizing: border-box;
-      min-height: 42px;
+      min-height: 44px;
     }
 
     .date-time-calendar {
@@ -88,6 +88,8 @@
 
     .date-time-wheel [role="option"] {
       height: 40px;
+      min-height: 40px;
+      min-width: 0;
       scroll-snap-align: center;
     }
 
@@ -126,19 +128,19 @@
     }
 
     .notification.error {
-      background-color: #ef4444;
+      background-color: #b91c1c;
       color: white;
       border-left: 4px solid #dc2626;
     }
 
     .notification.success {
-      background-color: #10b981;
+      background-color: #047857;
       color: white;
       border-left: 4px solid #059669;
     }
 
     .notification.info {
-      background-color: #3b82f6;
+      background-color: #1d4ed8;
       color: white;
       border-left: 4px solid #1d4ed8;
     }
@@ -162,7 +164,11 @@
     #btnTimelineDetailClose,
     #btnCloseActionOverlay,
     [data-role="modal-close"] {
-      color: #94a3b8 !important;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: #4f637d !important;
       font-size: 1.125rem !important;
       line-height: 1 !important;
       font-weight: 700 !important;
@@ -172,7 +178,7 @@
     #btnTimelineDetailClose:hover,
     #btnCloseActionOverlay:hover,
     [data-role="modal-close"]:hover {
-      color: #e2e8f0 !important;
+      color: #182536 !important;
     }
 
     /* ===== 釣行中タイムライン ===== */
@@ -514,16 +520,7 @@
 
     input::placeholder,
     textarea::placeholder {
-      color: #8ba0ba !important;
-    }
-
-    /* Primary navigation buttons */
-    #homeGoRecord,
-    .go-fishing-btn,
-    #btnSaveCatch {
-      background: linear-gradient(180deg, #49cfa4 0%, #22b889 62%, #159f75 100%) !important;
-      color: #ffffff !important;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      color: #64748b !important;
     }
 
     #homeGoRecord {
@@ -531,24 +528,13 @@
     }
 
     #homeGoRecord.trip-active {
-      background: linear-gradient(180deg, #e06a6a 0%, #cc4343 62%, #b63131 100%) !important;
-      color: #ffffff !important;
       box-shadow: none !important;
-    }
-
-    #navTrips,
-    #homeGoTrips,
-    #btnLoadTrips,
-    #btnManualTripHome {
-      background: linear-gradient(180deg, #dd9453 0%, #c96f2f 62%, #ad5921 100%) !important;
-      color: #ffffff !important;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
     }
 
     #btnAddTripInTrips,
     #btnAddCatchInCatches {
       background: linear-gradient(180deg, #bcc7d5 0%, #a8b4c4 62%, #919fb2 100%) !important;
-      color: #ffffff !important;
+      color: #182536 !important;
       box-shadow: none !important;
       border: 0 !important;
       outline: none !important;
@@ -600,39 +586,6 @@
       border: 0 !important;
       outline: none !important;
       box-shadow: none !important;
-    }
-
-    #navCatches,
-    #homeGoCatches,
-    #btnLoadSheet,
-    #homeAddManualCatch,
-    #btnAddCatchBottom,
-    #btnApplyFilter,
-    #btnApplyTripsFilter {
-      background: linear-gradient(180deg, #5d8ff2 0%, #3b6edb 62%, #2f58bd 100%) !important;
-      color: #ffffff !important;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    }
-
-    #homeGoRecord:hover,
-    #navTrips:hover,
-    #homeGoTrips:hover,
-    #btnLoadTrips:hover,
-    #btnManualTripHome:hover,
-    #navCatches:hover,
-    #homeGoCatches:hover,
-    #btnLoadSheet:hover,
-    #homeAddManualCatch:hover,
-    #btnAddCatchBottom:hover,
-    #btnApplyFilter:hover,
-    #btnApplyTripsFilter:hover {
-      filter: brightness(1.05);
-    }
-
-    #homeGoRecord:hover,
-    .go-fishing-btn:hover,
-    #btnSaveCatch:hover {
-      filter: brightness(1.05);
     }
 
     #btnAddTripInTrips:hover,
@@ -698,13 +651,6 @@
       box-shadow: none !important;
     }
 
-    #btnEndBottom,
-    #btnConfirmUpload,
-    #btnDeleteTrip {
-      background: var(--lf-danger) !important;
-      color: #ffffff !important;
-    }
-
     #btnTopicSituation,
     #btnTopicCatch,
     #btnTopicLureChange,
@@ -756,6 +702,7 @@
       background: rgba(228, 234, 243, 0.98) !important;
       border-top-color: #cad6e7 !important;
       backdrop-filter: blur(10px);
+      bottom: calc(env(safe-area-inset-bottom) + 4rem);
     }
 
     #bottomBar.action-menu-open {
@@ -801,6 +748,117 @@
       box-shadow: var(--lf-shadow);
     }
 
+    button {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    .date-time-calendar button {
+      min-width: 0;
+      min-height: 40px;
+    }
+
+    input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+    select,
+    textarea {
+      min-height: 44px;
+    }
+
+    #filterModal label.flex,
+    #tripsFilterModal label.flex,
+    #settingsView label.flex {
+      min-height: 44px;
+    }
+
+    :is(button.bg-green-600, button.bg-emerald-600, button.bg-emerald-900\/30, .go-fishing-btn, #btnSaveCatch) {
+      background: linear-gradient(180deg, #49cfa4 0%, #22b889 62%, #159f75 100%) !important;
+      color: #fff !important;
+    }
+
+    :is(button.bg-sky-600, button.bg-sky-700, button.bg-blue-600, button.bg-blue-900, button.bg-indigo-600,
+        #homeGoCatches, #btnLoadSheet, #homeAddManualCatch, #btnAddCatchBottom, #btnApplyFilter, #btnApplyTripsFilter):not(#btnSaveCatch):not(#btnConfirmUpload):not(#navCatches) {
+      background: linear-gradient(180deg, #2563eb 0%, #2f58bd 62%, #1e40af 100%) !important;
+      color: #fff !important;
+    }
+
+    :is(button.bg-red-600, button.bg-red-900, button.bg-rose-600, #btnEndBottom, #btnConfirmUpload, #btnDeleteTrip, #homeGoRecord.trip-active) {
+      background: linear-gradient(180deg, #bd3737 0%, #b63131 62%, #a82d2d 100%) !important;
+      color: #fff !important;
+    }
+
+    :is(button.bg-amber-700, #homeGoTrips, #btnLoadTrips, #btnManualTripHome):not(#navTrips) {
+      background: linear-gradient(180deg, #b45309 0%, #9a3412 62%, #7c2d12 100%) !important;
+      color: #fff !important;
+    }
+
+    :is(button.bg-green-600, button.bg-emerald-600, button.bg-emerald-900\/30, .go-fishing-btn, #btnSaveCatch,
+        button.bg-sky-600, button.bg-sky-700, button.bg-blue-600, button.bg-blue-900, button.bg-indigo-600,
+        #homeGoCatches, #btnLoadSheet, #homeAddManualCatch, #btnAddCatchBottom, #btnApplyFilter, #btnApplyTripsFilter,
+        button.bg-red-600, button.bg-red-900, button.bg-rose-600, #btnEndBottom, #btnConfirmUpload, #btnDeleteTrip,
+        button.bg-amber-700, #homeGoTrips, #btnLoadTrips, #btnManualTripHome):not(#navTrips):not(#navCatches):hover {
+      filter: brightness(0.95);
+    }
+
+    button.bg-purple-600 {
+      color: #fff;
+    }
+
+    button.bg-purple-600:hover {
+      background-color: #7e22ce;
+    }
+
+    button.text-sky-400,
+    .date-time-wheel [role="option"].text-sky-600 {
+      color: #0369a1;
+    }
+
+    button.text-sky-400:hover {
+      color: #075985;
+    }
+
+    #lureTagMatchedSection .text-emerald-300 {
+      color: #047857;
+    }
+
+    [data-part="error"],
+    #waterTempProviderStatus.text-red-400,
+    #lureMasterStatus.text-rose-300,
+    #lureMasterList .text-rose-300 {
+      color: #b91c1c !important;
+    }
+
+    #gpsLockOverlay,
+    #gpsLockOverlay .text-slate-300 {
+      color: #f8fafc !important;
+    }
+
+    #gpsLockOverlay .text-slate-500 {
+      color: #cbd5e1 !important;
+    }
+
+    #gpsLockProgress {
+      background-color: #334155 !important;
+    }
+
+    #uploadingOverlay .text-slate-100,
+    #uploadingOverlay .text-slate-400 {
+      color: #f8fafc !important;
+    }
+
+    :is(button, input, select, textarea, summary, [tabindex]):focus-visible,
+    #tripsView button:focus-visible,
+    #catchesView button:focus-visible,
+    #footerNavMenu button:focus-visible,
+    #btnAddTripInTrips:focus-visible,
+    #btnAddCatchInCatches:focus-visible {
+      outline: 3px solid #1d4ed8 !important;
+      outline-offset: 2px;
+    }
+
+    #gpsLockOverlay :focus-visible {
+      outline-color: #f8fafc !important;
+    }
+
     @media (max-width: 640px) {
       main {
         padding-left: 10px !important;
@@ -824,7 +882,7 @@
         </div>
         <h1 class="absolute left-1/2 -translate-x-1/2 text-center text-[25px] font-bold whitespace-nowrap pointer-events-none">Fishing Log</h1>
         <div class="shrink-0 text-xs text-slate-500 font-semibold">
-          <span id="versionInfo">V5.0.1</span>
+          <span id="versionInfo">V5.0.2</span>
         </div>
       </div>
     </div>
@@ -1426,7 +1484,7 @@
         <ul id="timelineList" class="timeline-list"></ul>
       </section>
 
-      <div id="bottomBar" class="hidden fixed bottom-[calc(env(safe-area-inset-bottom)+3.4rem)] left-0 right-0 z-[22] border-t border-slate-800 bg-slate-950/80 backdrop-blur pb-[calc(env(safe-area-inset-bottom)+0.5rem)]">
+      <div id="bottomBar" class="hidden fixed bottom-[calc(env(safe-area-inset-bottom)+4rem)] left-0 right-0 z-[22] border-t border-slate-800 bg-slate-950/80 backdrop-blur pb-2">
         <div id="bottomBarInner" class="max-w-4xl mx-auto px-4 py-3 flex flex-col gap-2">
           <div id="bottomBarTripControls" class="grid grid-cols-2 gap-2">
             <button id="btnCancelTrip" class="h-7 rounded-2xl bg-slate-700 hover:bg-slate-600 font-semibold text-sm">キャンセル</button>
@@ -5516,7 +5574,7 @@
     // ===== PWA: Service Worker 登録 =====
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw_v5.js?v=5.0.1', {
+        navigator.serviceWorker.register('./sw_v5.js?v=5.0.2', {
           scope: './'
         })
           .then(registration => {
@@ -11785,10 +11843,6 @@
       showUploadingOverlay('位置を確認中...');
       console.log('[LocationModal] 🟦 START showLocationSelectionModal', { lat, lng });
 
-      if (inpLocationStartTime) {
-        setDateTimeSelectorValue(inpLocationStartTime, '00:00');
-      }
-      
       try {
         // 位置候補を取得（水温APIの結果を利用）
         console.log('[LocationModal] 📍 Fetching location candidates via water temp API:', { lat, lng });
@@ -11892,6 +11946,9 @@
         }
 
         // モーダルを表示
+        if (inpLocationStartTime) {
+          setDateTimeSelectorValue(inpLocationStartTime, toLocalInputValue(new Date()).slice(-5));
+        }
         const modal = document.getElementById('locationSelectionModal');
         document.body.style.overflow = 'hidden';
         modal.classList.remove('hidden');
