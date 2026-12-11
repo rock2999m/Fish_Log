@@ -259,6 +259,36 @@
       bottom: 50%;
     }
 
+    .timeline-add-wrap {
+      padding-top: 0;
+    }
+
+    .timeline-add .timeline-track {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+    }
+
+    .timeline-add-icon {
+      position: relative;
+      display: flex;
+      box-sizing: border-box;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      border: 1px solid #93c5fd;
+      border-radius: 50%;
+      background: #dbeafe;
+      color: #1d4ed8;
+      font-size: 24px;
+      line-height: 1;
+    }
+
+    .timeline-add:hover .timeline-add-icon {
+      background: #bfdbfe;
+    }
+
     .timeline-dot {
       position: absolute;
       top: 50%;
@@ -330,6 +360,10 @@
       overflow: hidden;
       text-overflow: ellipsis;
       color: #e2e8f0;
+    }
+
+    .timeline-add .timeline-main {
+      color: #1d4ed8 !important;
     }
 
     .timeline-item.start .timeline-main {
@@ -653,7 +687,6 @@
 
     #btnTopicSituation,
     #btnTopicCatch,
-    #btnTopicLureChange,
     #btnTopicBoilNabura,
     #btnTopicOther {
       border: 1px solid #d9e6f6 !important;
@@ -712,7 +745,6 @@
       padding-bottom: 0 !important;
     }
 
-    #bottomBarInner > #btnAddCatchBottom,
     #bottomBarInner > #bottomBarTripControls {
       width: 90%;
       margin-left: auto;
@@ -776,7 +808,7 @@
     }
 
     :is(button.bg-sky-600, button.bg-sky-700, button.bg-blue-600, button.bg-blue-900, button.bg-indigo-600,
-        #homeGoCatches, #btnLoadSheet, #homeAddManualCatch, #btnAddCatchBottom, #btnApplyFilter, #btnApplyTripsFilter):not(#btnSaveCatch):not(#btnConfirmUpload):not(#navCatches) {
+        #homeGoCatches, #btnLoadSheet, #homeAddManualCatch, #btnApplyFilter, #btnApplyTripsFilter):not(#btnSaveCatch):not(#btnConfirmUpload):not(#navCatches) {
       background: linear-gradient(180deg, #2563eb 0%, #2f58bd 62%, #1e40af 100%) !important;
       color: #fff !important;
     }
@@ -793,7 +825,7 @@
 
     :is(button.bg-green-600, button.bg-emerald-600, button.bg-emerald-900\/30, .go-fishing-btn, #btnSaveCatch,
         button.bg-sky-600, button.bg-sky-700, button.bg-blue-600, button.bg-blue-900, button.bg-indigo-600,
-        #homeGoCatches, #btnLoadSheet, #homeAddManualCatch, #btnAddCatchBottom, #btnApplyFilter, #btnApplyTripsFilter,
+        #homeGoCatches, #btnLoadSheet, #homeAddManualCatch, #btnApplyFilter, #btnApplyTripsFilter,
         button.bg-red-600, button.bg-red-900, button.bg-rose-600, #btnEndBottom, #btnConfirmUpload, #btnDeleteTrip,
         button.bg-amber-700, #homeGoTrips, #btnLoadTrips, #btnManualTripHome):not(#navTrips):not(#navCatches):hover {
       filter: brightness(0.95);
@@ -1482,6 +1514,14 @@
         </div>
         <div id="timelineEmpty" class="text-slate-400 text-sm px-2 pt-2">まだ記録がありません。<span id="hintAddWhenActive" class="hidden">下のボタンから記録できます。</span></div>
         <ul id="timelineList" class="timeline-list"></ul>
+        <div id="timelineAddAction" class="hidden timeline-list timeline-add-wrap">
+          <button id="btnAddTimelineAction" type="button" class="timeline-item end timeline-add" aria-label="アクションを追加" aria-haspopup="dialog" aria-controls="actionButtonsOverlay" aria-expanded="false">
+            <span aria-hidden="true"></span>
+            <span class="timeline-track" aria-hidden="true"><span class="timeline-add-icon">＋</span></span>
+            <span class="timeline-main">アクションを追加</span>
+            <span aria-hidden="true"></span>
+          </button>
+        </div>
       </section>
 
       <div id="bottomBar" class="hidden fixed bottom-[calc(env(safe-area-inset-bottom)+4rem)] left-0 right-0 z-[22] border-t border-slate-800 bg-slate-950/80 backdrop-blur pb-2">
@@ -1501,9 +1541,9 @@
               <button id="btnCloseActionOverlay" type="button" class="text-slate-400 hover:text-slate-200" aria-label="閉じる">×</button>
             </div>
             <button id="btnActionCatch" class="h-10 rounded-2xl bg-sky-600 hover:bg-sky-500 font-semibold text-sm text-white">釣果</button>
+            <button id="btnTopicLureChange" class="h-10 rounded-2xl bg-emerald-600 hover:bg-emerald-500 font-semibold text-sm text-white">ルアーチェンジ</button>
             <div class="grid grid-cols-2 gap-2">
               <button id="btnTopicCatch" class="h-10 rounded-2xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold text-sm">周囲の釣果</button>
-              <button id="btnTopicLureChange" class="h-10 rounded-2xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold text-sm">ルアーチェンジ</button>
               <button id="btnTopicSituation" class="h-10 rounded-2xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold text-sm">海況変化</button>
               <button id="btnTopicBoilNabura" class="h-10 rounded-2xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold text-sm">ボイル・ナブラ</button>
               <button id="btnTopicOther" class="h-10 rounded-2xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-semibold text-sm">その他</button>
@@ -1511,14 +1551,6 @@
           </div>
         </div>
       </div>
-
-      <button id="btnAddCatchBottom" class="hidden fixed left-4 bottom-[calc(env(safe-area-inset-bottom)+10.2rem)] z-[23] w-[84px] h-[84px] rounded-full bg-sky-600 hover:bg-sky-500 text-white text-[13px] font-bold leading-tight shadow-[0_12px_28px_rgba(14,116,144,0.45)] border border-sky-400/40 transition-opacity duration-200" aria-expanded="false">
-        +<br>アクション
-      </button>
-
-      <button id="btnTopicLureQuick" class="hidden fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+10.2rem)] z-[23] w-[84px] h-[84px] rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[13px] font-bold leading-tight shadow-[0_12px_28px_rgba(5,150,105,0.45)] border border-emerald-400/40 transition-opacity duration-200">
-        Quick<br>ルアー
-      </button>
 
     </section>
   </main>
@@ -1640,14 +1672,14 @@
         <button id="btnCloseTopicModal" class="text-slate-400 hover:text-slate-200">×</button>
       </div>
       <div class="space-y-3">
+        <div>
+          <span class="text-sm text-slate-300">カテゴリ</span>
+          <p id="topicCategory" class="mt-1 font-semibold"></p>
+        </div>
         <div class="block">
           <span class="text-sm text-slate-300">時刻</span>
           <div id="inpTopicTime" aria-label="トピック時刻" class="mt-1"></div>
         </div>
-        <label class="block">
-          <span class="text-sm text-slate-300">カテゴリ</span>
-          <input id="inpTopicCategory" type="text" readonly class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-xl px-3 text-slate-400" style="padding-top:0.4rem;padding-bottom:0.4rem;" />
-        </label>
         <label id="topicLureNameRow" class="hidden block">
           <span class="text-sm text-slate-300">ルアー名</span>
           <div class="mt-1 flex flex-nowrap items-center gap-2 min-w-0">
@@ -6565,12 +6597,11 @@
     const tripWeatherRow=document.getElementById('tripWeatherRow');
     const buttonRow=document.getElementById('buttonRow');
     const bottomBar=document.getElementById('bottomBar');
-    const bottomBarInner=document.getElementById('bottomBarInner');
-    const btnAddCatchBottom=document.getElementById('btnAddCatchBottom');
+    const timelineAddAction=document.getElementById('timelineAddAction');
+    const btnAddTimelineAction=document.getElementById('btnAddTimelineAction');
     const btnEndBottom=document.getElementById('btnEndBottom');
     const bottomBarTripControls=document.getElementById('bottomBarTripControls');
     const actionButtonsOverlay=document.getElementById('actionButtonsOverlay');
-    const actionButtonsPanel=document.getElementById('actionButtonsPanel');
     const btnActionCatch=document.getElementById('btnActionCatch');
     const actionButtonsBackdrop=document.getElementById('actionButtonsBackdrop');
 
@@ -9540,16 +9571,18 @@
       if (draft.status==='active'){ 
         bottomBar.classList.remove('hidden'); 
         hintAddWhenActive.classList.remove('hidden'); 
+        timelineAddAction.classList.remove('hidden');
       }
       else { 
         bottomBar.classList.add('hidden'); 
         hintAddWhenActive.classList.add('hidden'); 
+        timelineAddAction.classList.add('hidden');
         if (actionButtonsOverlay) actionButtonsOverlay.classList.add('hidden');
         if (actionButtonsBackdrop) actionButtonsBackdrop.classList.add('hidden');
         if (bottomBarTripControls) bottomBarTripControls.classList.remove('hidden');
-        if (btnAddCatchBottom) btnAddCatchBottom.setAttribute('aria-expanded', 'false');
+        bottomBar.classList.remove('action-menu-open');
+        btnAddTimelineAction.setAttribute('aria-expanded', 'false');
       }
-      updateFloatingButtonsVisibility();
 
       txtTopicCount.textContent = String(draft.topics?.length || 0);
       txtCatchCount.textContent = String(draft.catches?.length || 0);
@@ -15859,53 +15892,8 @@
 
     // 下部バー
     const setActionToggleButtonState = (isOpen) => {
-      if (!btnAddCatchBottom) return;
-      btnAddCatchBottom.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      btnAddTimelineAction.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
     };
-
-    function isAnyModalOpenForFloatingButtons() {
-      const modalIds = [
-        'catchModal',
-        'topicModal',
-        'tripModal',
-        'tripEditModal',
-        'photoUploadModal',
-        'locationSelectionModal',
-        'timelineDetailModal',
-        'lurePickerModal',
-        'uploadReviewModal',
-        'tripsFilterModal',
-        'filterModal',
-        'mapModal'
-      ];
-      return modalIds.some((id) => {
-        const el = document.getElementById(id);
-        return !!el && !el.classList.contains('hidden');
-      });
-    }
-
-    function updateFloatingButtonsVisibility() {
-      const isTripActive = draft?.status === 'active';
-      const isActionOpen = !!actionButtonsOverlay && !actionButtonsOverlay.classList.contains('hidden');
-      const isModalOpen = isAnyModalOpenForFloatingButtons();
-      const shouldHideFloating = !isTripActive || isActionOpen || isModalOpen;
-      const quickBtn = document.getElementById('btnTopicLureQuick');
-      const topicTimelineSection = document.getElementById('topicTimelineSection');
-
-      const rect = topicTimelineSection?.getBoundingClientRect?.();
-      const viewportH = window.innerHeight || document.documentElement.clientHeight || 0;
-      const isOutOfTopicArea = !rect || rect.bottom <= 0 || rect.top >= viewportH;
-      const visibleOpacity = isOutOfTopicArea ? '0.1' : '1';
-
-      if (btnAddCatchBottom) {
-        btnAddCatchBottom.classList.toggle('hidden', shouldHideFloating);
-        btnAddCatchBottom.style.opacity = shouldHideFloating ? '1' : visibleOpacity;
-      }
-      if (quickBtn) {
-        quickBtn.classList.toggle('hidden', shouldHideFloating);
-        quickBtn.style.opacity = shouldHideFloating ? '1' : visibleOpacity;
-      }
-    }
 
     const closeActionButtonsPanel = () => {
       if (actionButtonsOverlay) actionButtonsOverlay.classList.add('hidden');
@@ -15915,7 +15903,6 @@
       if (bottomBarTripControls) bottomBarTripControls.classList.remove('hidden');
       if (bottomBar) bottomBar.classList.remove('action-menu-open');
       setActionToggleButtonState(false);
-      updateFloatingButtonsVisibility();
     };
 
     const openActionButtonsPanel = () => {
@@ -15926,13 +15913,12 @@
       if (bottomBarTripControls) bottomBarTripControls.classList.add('hidden');
       if (bottomBar) bottomBar.classList.add('action-menu-open');
       setActionToggleButtonState(true);
-      updateFloatingButtonsVisibility();
     };
 
     setActionToggleButtonState(false);
 
-    if (btnAddCatchBottom) {
-      btnAddCatchBottom.onclick = () => {
+    if (btnAddTimelineAction) {
+      btnAddTimelineAction.onclick = () => {
         if (!actionButtonsOverlay) return;
         const willOpen = actionButtonsOverlay.classList.contains('hidden');
         if (willOpen) {
@@ -15977,7 +15963,6 @@
     const topicLureNameRow = document.getElementById('topicLureNameRow');
     const inpLureName = document.getElementById('inpLureName');
     const btnPickLureName = document.getElementById('btnPickLureName');
-    const btnTopicLureQuick = document.getElementById('btnTopicLureQuick');
     const lurePickerModal = document.getElementById('lurePickerModal');
     const btnCloseLurePicker = document.getElementById('btnCloseLurePicker');
     const lurePickerMainFilterList = document.getElementById('lurePickerMainFilterList');
@@ -16699,39 +16684,6 @@
       }
     });
 
-    if (btnTopicLureQuick) {
-      btnTopicLureQuick.onclick = () => {
-        closeActionButtonsPanel();
-        openTopicModal('ルアーチェンジ');
-      };
-    }
-
-    const floatingWatcherTargets = [
-      actionButtonsOverlay,
-      document.getElementById('catchModal'),
-      document.getElementById('topicModal'),
-      document.getElementById('tripModal'),
-      document.getElementById('tripEditModal'),
-      document.getElementById('photoUploadModal'),
-      document.getElementById('locationSelectionModal'),
-      document.getElementById('timelineDetailModal'),
-      document.getElementById('lurePickerModal'),
-      document.getElementById('uploadReviewModal'),
-      document.getElementById('tripsFilterModal'),
-      document.getElementById('filterModal'),
-      document.getElementById('mapModal')
-    ].filter(Boolean);
-
-    const floatingVisibilityObserver = new MutationObserver(() => {
-      updateFloatingButtonsVisibility();
-    });
-    floatingWatcherTargets.forEach((el) => {
-      floatingVisibilityObserver.observe(el, { attributes: true, attributeFilter: ['class'] });
-    });
-    window.addEventListener('scroll', updateFloatingButtonsVisibility, { passive: true });
-    window.addEventListener('resize', updateFloatingButtonsVisibility);
-    updateFloatingButtonsVisibility();
-
     if (btnPickLureName) {
       btnPickLureName.onclick = () => openLurePickerModal();
     }
@@ -16763,7 +16715,7 @@
     // トピックモーダルハンドラ
     const topicModal = document.getElementById('topicModal');
     const inpTopicTime = document.getElementById('inpTopicTime');
-    const inpTopicCategory = document.getElementById('inpTopicCategory');
+    const topicCategory = document.getElementById('topicCategory');
     const inpTopicContent = document.getElementById('inpTopicContent');
     const btnSaveTopic = document.getElementById('btnSaveTopic');
     const btnCancelTopic = document.getElementById('btnCancelTopic');
@@ -16771,11 +16723,13 @@
     
     // ★追加：編集中のトピックID（null = 新規）
     let editingTopicId = null;
+    let selectedTopicCategory = '';
 
     function openTopicModal(category, defaultTime = null) {
       const hasDefaultTime = typeof defaultTime === 'string' && /^(\d{1,2}):(\d{2})$/.test(defaultTime);
       setDateTimeSelectorValue(inpTopicTime, hasDefaultTime ? defaultTime : '00:00');
-      inpTopicCategory.value = category;
+      selectedTopicCategory = category;
+      topicCategory.textContent = category;
       inpTopicContent.value = '';
       syncTopicLureUi(category, '');
       editingTopicId = null;  // 新規モード
@@ -16792,7 +16746,8 @@
       }
       const topic = topics[idx];
       setDateTimeSelectorValue(inpTopicTime, topic.time || '');
-      inpTopicCategory.value = topic.category || '';
+      selectedTopicCategory = topic.category || '';
+      topicCategory.textContent = selectedTopicCategory;
       inpTopicContent.value = topic.content || '';
       syncTopicLureUi(topic.category || '', topic.content || '');
       editingTopicId = topic.id;  // 編集モード
@@ -16802,6 +16757,8 @@
     function closeTopicModal() {
       topicModal.classList.add('hidden');
       editingTopicId = null;
+      selectedTopicCategory = '';
+      topicCategory.textContent = '';
       inpTopicContent.value = '';
       if (inpLureName) inpLureName.value = '';
     }
@@ -16811,7 +16768,7 @@
 
     btnSaveTopic.onclick = async () => {
       const time = getDateTimeSelectorValue(inpTopicTime);
-      const category = inpTopicCategory.value;
+      const category = selectedTopicCategory;
       const memoContent = inpTopicContent.value.trim();
       const lureInput = normalizeLureNameInput(inpLureName?.value || '');
       let content = memoContent;
