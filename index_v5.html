@@ -4,6 +4,49 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
+  <script>
+    (() => {
+      const key = 'fishing-trip-theme-v1';
+      const root = document.documentElement;
+      try {
+        root.dataset.theme = localStorage.getItem(key) === 'dark' ? 'dark' : 'light';
+      } catch (error) {
+        console.warn('[Theme] Could not read saved theme:', error);
+        root.dataset.theme = 'light';
+      }
+
+      function updateTheme(theme) {
+        root.dataset.theme = theme;
+        const button = document.getElementById('btnToggleTheme');
+        if (button) {
+          const label = theme === 'dark' ? 'ライトモードに切り替え' : 'ダークモードに切り替え';
+          button.setAttribute('aria-label', label);
+          button.title = label;
+        }
+        document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#383d43' : '#0f172a';
+      }
+
+      document.addEventListener('DOMContentLoaded', () => {
+        updateTheme(root.dataset.theme);
+        document.getElementById('btnToggleTheme').addEventListener('click', () => {
+          const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+          updateTheme(next);
+          try {
+            localStorage.setItem(key, next);
+          } catch (error) {
+            console.warn('[Theme] Could not save theme:', error);
+            showError('表示モードを保存できません。次回起動時に保持されない場合があります。');
+          }
+        });
+      });
+
+      window.addEventListener('storage', (event) => {
+        if (event.key === key || event.key === null) {
+          updateTheme(event.key === key && event.newValue === 'dark' ? 'dark' : 'light');
+        }
+      });
+    })();
+  </script>
   <meta name="description" content="釣行の記録、釣果の管理、潮汐情報の自動取得ができるPWAアプリケーション" />
   <link rel="manifest" href="./manifest_v5.json?v=5.0.2">
   <link rel="apple-touch-icon" href="./icon-192.png">
@@ -891,6 +934,197 @@
       outline-color: #f8fafc !important;
     }
 
+    #btnToggleTheme {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(148, 163, 184, 0.22);
+      border: 1px solid rgba(148, 163, 184, 0.6);
+      color: #334155;
+    }
+
+    #btnToggleTheme:hover {
+      background: rgba(148, 163, 184, 0.3);
+    }
+
+    #btnToggleTheme svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    #btnToggleTheme .theme-sun,
+    :root[data-theme="dark"] #btnToggleTheme .theme-moon {
+      display: none;
+    }
+
+    :root[data-theme="dark"] #btnToggleTheme .theme-sun {
+      display: block;
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --lf-bg: #202326;
+      --lf-header: #383d43;
+      --lf-bg-soft: #34393e;
+      --lf-surface: #292d31;
+      --lf-line: #50575e;
+      --lf-text: #f1f3f5;
+      --lf-sub: #bac2ca;
+      --lf-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+    }
+
+    :root[data-theme="dark"] body > header,
+    :root[data-theme="dark"] #footerNavMenu,
+    :root[data-theme="dark"] #versionFooter {
+      border-color: #555d65 !important;
+      box-shadow: none;
+    }
+
+    :root[data-theme="dark"] h1 {
+      color: var(--lf-text);
+    }
+
+    :root[data-theme="dark"] :is(#navSettings, #btnToggleTheme, #btnShowTripsFilter, #btnShowFilter) {
+      background: #4a5057 !important;
+      border-color: #68717b !important;
+      color: #f1f3f5 !important;
+    }
+
+    :root[data-theme="dark"] :is(#navSettings, #btnToggleTheme, #btnShowTripsFilter, #btnShowFilter):hover {
+      background: #59616a !important;
+    }
+
+    :root[data-theme="dark"] #navSettings img {
+      filter: brightness(0) invert(0.9);
+    }
+
+    :root[data-theme="dark"] #footerNavMenu :is(#navTrips, #navHome, #navCatches) {
+      background: #4a5057 !important;
+      border-color: #68717b !important;
+    }
+
+    :root[data-theme="dark"] #footerNavMenu :is(#navTrips, #navHome, #navCatches):hover {
+      background: #59616a !important;
+    }
+
+    :root[data-theme="dark"] :is(#remoteCatchDetailPanel, #tripDetailPanel, #tripsFilterModal > div, #filterModal > div,
+      #tripEditModal > div, #catchModal > div, #photoUploadModal > div, #locationSelectionModal > div,
+      #uploadReviewModal > div, #tripModal > div, #timelineDetailModal > div, #topicModal > div, #mapModal > div,
+      #tripWeatherBoxTop, #tripWaterBoxTop) {
+      background: #30353a !important;
+      border-color: var(--lf-line) !important;
+      color: var(--lf-text) !important;
+    }
+
+    :root[data-theme="dark"] #recordView > section > div:first-child {
+      background: #383d43 !important;
+      border-color: var(--lf-line) !important;
+    }
+
+    :root[data-theme="dark"] :is(input, textarea, select) {
+      background: #363b40 !important;
+      border-color: #636b73 !important;
+      color: var(--lf-text) !important;
+    }
+
+    :root[data-theme="dark"] :is(input, textarea)::placeholder {
+      color: #b0b9c2 !important;
+    }
+
+    :root[data-theme="dark"] :is(button[id^="btnClose"], #btnTimelineDetailClose, #btnCloseActionOverlay, [data-role="modal-close"]) {
+      color: #cbd2d9 !important;
+    }
+
+    :root[data-theme="dark"] :is(button[id^="btnClose"], #btnTimelineDetailClose, #btnCloseActionOverlay, [data-role="modal-close"]):hover {
+      color: #ffffff !important;
+    }
+
+    :root[data-theme="dark"] :is(#btnAddTripInTrips, #btnAddCatchInCatches) {
+      background: #4a5057 !important;
+      color: var(--lf-text) !important;
+    }
+
+    :root[data-theme="dark"] :is(#btnShowFilter.filter-active, #btnShowTripsFilter.filter-active) {
+      background: #29465b !important;
+      border-color: #78a8c8 !important;
+      color: #e2f2ff !important;
+    }
+
+    :root[data-theme="dark"] :is(#btnTopicSituation, #btnTopicCatch, #btnTopicBoilNabura, #btnTopicOther, button.bg-white) {
+      background: #3a4046 !important;
+      border-color: #606973 !important;
+      color: #eef3f8 !important;
+    }
+
+    :root[data-theme="dark"] :is(#btnTopicSituation, #btnTopicCatch, #btnTopicBoilNabura, #btnTopicOther, button.bg-white):hover {
+      background: #4a525a !important;
+    }
+
+    :root[data-theme="dark"] #gpsLogStopBtn span {
+      background: #eef3f8;
+    }
+
+    :root[data-theme="dark"] #txtStatus {
+      background: #244b3e !important;
+      border-color: #4a8f71 !important;
+      color: #b2f0cf !important;
+    }
+
+    :root[data-theme="dark"] .timeline-main {
+      color: var(--lf-text) !important;
+    }
+
+    :root[data-theme="dark"] .timeline-add .timeline-main {
+      color: #9dcfff !important;
+    }
+
+    :root[data-theme="dark"] .timeline-add-icon {
+      background: #2b465a;
+      border-color: #72a8ca;
+      color: #cceaff;
+    }
+
+    :root[data-theme="dark"] .timeline-add:hover .timeline-add-icon {
+      background: #3b5c72;
+    }
+
+    :root[data-theme="dark"] .timeline-catch-thumb {
+      background: #363b40;
+      border-color: #636b73;
+    }
+
+    :root[data-theme="dark"] #bottomBar:not(.action-menu-open) {
+      background: rgba(56, 61, 67, 0.98) !important;
+      border-color: #555d65 !important;
+    }
+
+    :root[data-theme="dark"] #tripList [data-role="memo-summary"]:hover {
+      background: #41474e !important;
+    }
+
+    :root[data-theme="dark"] :is(button.text-sky-400, .date-time-wheel [role="option"].text-sky-600) {
+      color: #8bcfff;
+    }
+
+    :root[data-theme="dark"] #lureTagMatchedSection .text-emerald-300 {
+      color: #8cdeb6;
+    }
+
+    :root[data-theme="dark"] :is([data-part="error"], #waterTempProviderStatus.text-red-400,
+      #lureMasterStatus.text-rose-300, #lureMasterList .text-rose-300) {
+      color: #ff9a9a !important;
+    }
+
+    :root[data-theme="dark"] :is(button, input, select, textarea, summary, [tabindex]):focus-visible {
+      outline-color: #8bcfff !important;
+    }
+
+    @media (max-width: 420px) {
+      body > header h1 {
+        font-size: clamp(13px, 4vw, 18px) !important;
+      }
+    }
+
     @media (max-width: 640px) {
       main {
         padding-left: 10px !important;
@@ -910,6 +1144,10 @@
         <div class="flex items-center gap-2 shrink-0">
           <button id="navSettings" class="h-8 w-8 rounded-xl text-lg leading-none flex items-center justify-center" aria-label="設定">
             <img src="./assets/setting_icon.png" alt="" class="w-[22px] h-[22px] object-contain" aria-hidden="true" />
+          </button>
+          <button id="btnToggleTheme" type="button" class="h-8 w-8 rounded-xl" aria-label="ダークモードに切り替え" title="ダークモードに切り替え">
+            <svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg>
+            <svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
           </button>
         </div>
         <h1 class="absolute left-1/2 -translate-x-1/2 text-center text-[25px] font-bold whitespace-nowrap pointer-events-none">Fishing Log</h1>
