@@ -4,10 +4,20 @@
  */
 
 const CACHE_VERSION = `fishlog-${Date.now()}`;
-const APP_SHELL_URL = './index_v5.html?v=5.0.2';
+const APP_SHELL_URL = './index_v5.html?v=5.0.3';
 const ASSETS_TO_CACHE = [
   APP_SHELL_URL,
-  './manifest_v5.json?v=5.0.2',
+  './manifest_v5.json?v=5.0.3',
+  './assets/icons.css?v=1',
+  './assets/catch.svg',
+  './assets/dark-mode.svg',
+  './assets/delete.svg',
+  './assets/edit.svg',
+  './assets/home.svg',
+  './assets/light-mode.svg',
+  './assets/search.svg',
+  './assets/settings.svg',
+  './assets/trip.svg',
   'https://cdn.tailwindcss.com'
 ];
 

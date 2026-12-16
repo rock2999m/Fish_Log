@@ -48,17 +48,18 @@
     })();
   </script>
   <meta name="description" content="釣行の記録、釣果の管理、潮汐情報の自動取得ができるPWAアプリケーション" />
-  <link rel="manifest" href="./manifest_v5.json?v=5.0.2">
+  <link rel="manifest" href="./manifest_v5.json?v=5.0.3">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" type="image/png" href="./icon-192.png" sizes="192x192">
   <link rel="icon" type="image/png" href="./icon-512.png" sizes="512x512">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Fishing Log">
-  <!-- ★Version: 5.0.2 - 視認性・操作性の改善 -->
-  <!-- ★Updates: ボタン色の統一、操作領域・フォーカス表示、釣行開始時刻の修正 -->
-  <title>Fishing Log V5.0.2（PWAフロント / コンパクトUI）</title>
+  <!-- ★Version: 5.0.3 - 釣行操作と地点・水温の改善 -->
+  <!-- ★Updates: ホーム・タイムラインの操作改善、地点と水温の管理を修正 -->
+  <title>Fishing Log V5.0.3（PWAフロント / コンパクトUI）</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="./assets/icons.css?v=1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=M+PLUS+1p:wght@800&family=Montserrat:wght@800&family=Nunito:wght@800&family=Poppins:wght@800&family=Righteous&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -600,7 +601,8 @@
       color: #64748b !important;
     }
 
-    #homeGoRecord {
+    #homeGoRecord,
+    #btnManualTripHome {
       font-size: calc(1rem + 3px) !important;
     }
 
@@ -608,7 +610,6 @@
       box-shadow: none !important;
     }
 
-    #btnAddTripInTrips,
     #btnAddCatchInCatches {
       background: linear-gradient(180deg, #bcc7d5 0%, #a8b4c4 62%, #919fb2 100%) !important;
       color: #182536 !important;
@@ -617,14 +618,12 @@
       outline: none !important;
     }
 
-    #tripAddWrap,
     #catchAddWrap {
       background: var(--lf-bg) !important;
       border: 0 !important;
       box-shadow: none !important;
     }
 
-    #tripsView > #tripAddWrap,
     #catchesView > #catchAddWrap,
     #tripsView > #tripList,
     #catchesView > #remoteCatchList {
@@ -665,7 +664,6 @@
       box-shadow: none !important;
     }
 
-    #btnAddTripInTrips:hover,
     #btnAddCatchInCatches:hover {
       filter: brightness(1.03);
     }
@@ -697,6 +695,7 @@
       background: rgba(148, 163, 184, 0.22) !important;
       border: 1px solid rgba(148, 163, 184, 0.6) !important;
       box-shadow: none !important;
+      color: #334155 !important;
     }
 
     #footerNavMenu #navTrips:hover,
@@ -828,6 +827,15 @@
       min-height: 44px;
     }
 
+    .icon-label-button {
+      gap: 4px;
+      padding-left: 8px;
+      padding-right: 8px;
+      white-space: nowrap;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
     .date-time-calendar button {
       min-width: 0;
       min-height: 40px;
@@ -861,9 +869,14 @@
       color: #fff !important;
     }
 
-    :is(button.bg-amber-700, #homeGoTrips, #btnLoadTrips, #btnManualTripHome):not(#navTrips) {
+    :is(button.bg-amber-700, #homeGoTrips, #btnLoadTrips):not(#navTrips) {
       background: linear-gradient(180deg, #b45309 0%, #9a3412 62%, #7c2d12 100%) !important;
       color: #fff !important;
+    }
+
+    #btnManualTripHome {
+      background: linear-gradient(180deg, #dce4ec 0%, #c8d3df 100%) !important;
+      color: #24364b !important;
     }
 
     :is(button.bg-green-600, button.bg-emerald-600, button.bg-emerald-900\/30, .go-fishing-btn, #btnSaveCatch,
@@ -924,7 +937,6 @@
     #tripsView button:focus-visible,
     #catchesView button:focus-visible,
     #footerNavMenu button:focus-visible,
-    #btnAddTripInTrips:focus-visible,
     #btnAddCatchInCatches:focus-visible {
       outline: 3px solid #1d4ed8 !important;
       outline-offset: 2px;
@@ -945,11 +957,6 @@
 
     #btnToggleTheme:hover {
       background: rgba(148, 163, 184, 0.3);
-    }
-
-    #btnToggleTheme svg {
-      width: 22px;
-      height: 22px;
     }
 
     #btnToggleTheme .theme-sun,
@@ -994,13 +1001,10 @@
       background: #59616a !important;
     }
 
-    :root[data-theme="dark"] #navSettings img {
-      filter: brightness(0) invert(0.9);
-    }
-
     :root[data-theme="dark"] #footerNavMenu :is(#navTrips, #navHome, #navCatches) {
       background: #4a5057 !important;
       border-color: #68717b !important;
+      color: #f1f3f5 !important;
     }
 
     :root[data-theme="dark"] #footerNavMenu :is(#navTrips, #navHome, #navCatches):hover {
@@ -1039,7 +1043,7 @@
       color: #ffffff !important;
     }
 
-    :root[data-theme="dark"] :is(#btnAddTripInTrips, #btnAddCatchInCatches) {
+    :root[data-theme="dark"] #btnAddCatchInCatches {
       background: #4a5057 !important;
       color: var(--lf-text) !important;
     }
@@ -1062,6 +1066,43 @@
 
     :root[data-theme="dark"] #gpsLogStopBtn span {
       background: #eef3f8;
+    }
+
+    :root[data-theme="dark"] :is(button.bg-green-600, button.bg-emerald-600, button.bg-emerald-900\/30, .go-fishing-btn, #btnSaveCatch):not(.trip-active) {
+      background: linear-gradient(180deg, #08674d 0%, #07563f 62%, #064735 100%) !important;
+      color: #fff !important;
+      box-shadow: inset 0 0 0 1px #5a9e85 !important;
+    }
+
+    :root[data-theme="dark"] :is(button.bg-sky-600, button.bg-sky-700, button.bg-blue-600, button.bg-blue-900, button.bg-indigo-600,
+      #homeGoCatches, #btnLoadSheet, #homeAddManualCatch, #btnApplyFilter, #btnApplyTripsFilter):not(#btnSaveCatch):not(#btnConfirmUpload):not(#navCatches) {
+      background: linear-gradient(180deg, #1946a1 0%, #193c82 62%, #17326c 100%) !important;
+      color: #fff !important;
+      box-shadow: inset 0 0 0 1px #6b91cc !important;
+    }
+
+    :root[data-theme="dark"] :is(button.bg-red-600, button.bg-red-900, button.bg-rose-600, #btnEndBottom, #btnConfirmUpload, #btnDeleteTrip, #homeGoRecord.trip-active) {
+      background: linear-gradient(180deg, #902b2b 0%, #782424 62%, #621e1e 100%) !important;
+      color: #fff !important;
+      box-shadow: inset 0 0 0 1px #c46c6c !important;
+    }
+
+    :root[data-theme="dark"] :is(button.bg-amber-700, #homeGoTrips, #btnLoadTrips):not(#navTrips) {
+      background: linear-gradient(180deg, #87400d 0%, #713210 62%, #5d280d 100%) !important;
+      color: #fff !important;
+      box-shadow: inset 0 0 0 1px #c88c54 !important;
+    }
+
+    :root[data-theme="dark"] #btnManualTripHome {
+      background: linear-gradient(180deg, #4a5057 0%, #3e454c 100%) !important;
+      color: #f1f3f5 !important;
+      box-shadow: inset 0 0 0 1px #68717b !important;
+    }
+
+    :root[data-theme="dark"] button.bg-purple-600 {
+      background: linear-gradient(180deg, #672496 0%, #551e7c 62%, #461966 100%) !important;
+      color: #fff !important;
+      box-shadow: inset 0 0 0 1px #ab79c8 !important;
     }
 
     :root[data-theme="dark"] #txtStatus {
@@ -1143,16 +1184,16 @@
       <div class="relative mb-0 flex items-center justify-between gap-2 min-h-8">
         <div class="flex items-center gap-2 shrink-0">
           <button id="navSettings" class="h-8 w-8 rounded-xl text-lg leading-none flex items-center justify-center" aria-label="設定">
-            <img src="./assets/setting_icon.png" alt="" class="w-[22px] h-[22px] object-contain" aria-hidden="true" />
+            <span class="icon icon-settings" aria-hidden="true"></span>
           </button>
           <button id="btnToggleTheme" type="button" class="h-8 w-8 rounded-xl" aria-label="ダークモードに切り替え" title="ダークモードに切り替え">
-            <svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg>
-            <svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+            <span class="icon icon-theme icon-dark-mode theme-moon" aria-hidden="true"></span>
+            <span class="icon icon-theme icon-light-mode theme-sun" aria-hidden="true"></span>
           </button>
         </div>
         <h1 class="absolute left-1/2 -translate-x-1/2 text-center text-[25px] font-bold whitespace-nowrap pointer-events-none">Fishing Log</h1>
         <div class="shrink-0 text-xs text-slate-500 font-semibold">
-          <span id="versionInfo">V5.0.2</span>
+          <span id="versionInfo">V5.0.3</span>
         </div>
       </div>
     </div>
@@ -1343,9 +1384,9 @@
   <main id="mainContent" class="max-w-4xl mx-auto px-4 pb-40 pt-4">
     <!-- ホーム -->
     <section id="homeView" class="h-[calc(100dvh-8.5rem)] flex items-center justify-center overflow-hidden">
-      <!-- 釣行記録（1列、最上段） -->
-      <div id="homeRecordWrap" class="w-full px-2">
+      <div id="homeRecordWrap" class="w-full px-2 space-y-3">
         <button id="homeGoRecord" class="w-full py-8 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold">釣行開始</button>
+        <button id="btnManualTripHome" type="button" class="w-full py-8 rounded-xl font-semibold">釣行記録を追加</button>
       </div>
     </section>
 
@@ -1460,7 +1501,7 @@
         <summary class="cursor-pointer text-base font-semibold">ルアー候補管理</summary>
         <div class="text-xs text-slate-400 mt-3 mb-3">重複は表記ゆれを最小化した照合キーで判定します。表示名は入力内容を尊重し、既存登録がある場合は登録情報を優先します。</div>
         <div class="flex justify-end gap-2 mb-2">
-          <button id="btnToggleLureMasterEdit" class="h-8 w-8 rounded-lg border border-slate-700 hover:bg-slate-800 inline-flex items-center justify-center" aria-label="編集モード切替"><img src="./assets/edit_icon.png" alt="編集" class="w-4 h-4 object-contain" /></button>
+          <button id="btnToggleLureMasterEdit" class="h-8 rounded-lg border border-slate-700 hover:bg-slate-800 inline-flex items-center justify-center icon-label-button" aria-label="編集モード切替"><span class="icon icon-edit icon-small" aria-hidden="true"></span><span>編集</span></button>
           <button id="btnAddLureMaster" class="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold text-xs whitespace-nowrap">追加</button>
           <button id="btnReloadLureMaster" class="px-2 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-xs whitespace-nowrap">再読込</button>
         </div>
@@ -1471,7 +1512,7 @@
 
     <!-- 釣行の確認（Trips / GViz） -->
     <section id="tripsView" class="hidden">
-      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3 mb-3">
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 px-3 py-1 mb-3">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2 min-w-0">
             <h2 class="text-base font-semibold">釣行</h2>
@@ -1479,18 +1520,14 @@
           </div>
           <div class="flex gap-2">
             <button id="btnShowTripsFilter" class="h-8 w-10 rounded-xl text-sm font-semibold flex items-center justify-center" title="フィルター" aria-label="フィルター">
-              <img src="./assets/search_icon.png" alt="" class="w-[19px] h-[19px] object-contain" aria-hidden="true" />
+              <span class="icon icon-search" aria-hidden="true"></span>
             </button>
             <button id="btnLoadTrips" class="h-8 w-10 rounded-xl bg-amber-700 hover:bg-amber-600 font-semibold text-sm flex items-center justify-center">読込</button>
           </div>
         </div>
-        <div class="mt-2 flex gap-2">
-          <button id="btnClearTrips" class="hidden px-3 py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-sm">クリア</button>
+        <div class="flex gap-2">
+          <button id="btnClearTrips" class="hidden mt-2 px-3 py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-sm">クリア</button>
         </div>
-      </div>
-
-      <div id="tripAddWrap" class="mb-2">
-        <button id="btnAddTripInTrips" class="w-full h-7 rounded-xl text-base leading-none font-semibold" title="釣行を追加" aria-label="釣行を追加">＋</button>
       </div>
 
       <!-- 一覧 -->
@@ -1587,7 +1624,7 @@
 
     <!-- 釣果（GViz） -->
     <section id="catchesView" class="hidden">
-      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3 mb-3">
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 px-3 py-1 mb-3">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2 min-w-0">
             <h2 class="text-base font-semibold">釣果</h2>
@@ -1595,13 +1632,13 @@
           </div>
           <div class="flex gap-2">
             <button id="btnShowFilter" class="h-8 w-10 rounded-xl text-sm font-semibold flex items-center justify-center" title="フィルター" aria-label="フィルター">
-              <img src="./assets/search_icon.png" alt="" class="w-[19px] h-[19px] object-contain" aria-hidden="true" />
+              <span class="icon icon-search" aria-hidden="true"></span>
             </button>
             <button id="btnLoadSheet" class="h-8 w-10 rounded-xl bg-sky-600 hover:bg-sky-500 font-semibold text-sm flex items-center justify-center">読込</button>
           </div>
         </div>
-        <div class="mt-2 flex gap-2">
-          <button id="btnClearSheet" class="hidden px-3 py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-sm">クリア</button>
+        <div class="flex gap-2">
+          <button id="btnClearSheet" class="hidden mt-2 px-3 py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-sm">クリア</button>
         </div>
       </div>
 
@@ -1892,7 +1929,7 @@
       <div id="locationSelectionContent" class="space-y-2">
         <p class="text-sm text-slate-400">読込中...</p>
       </div>
-      <div class="block mt-3">
+      <div id="locationSelectionTimeWrap" class="block mt-3">
         <span class="text-sm text-slate-300">釣行開始時刻</span>
         <div id="inpLocationStartTime" aria-label="釣行開始時刻" class="mt-1"></div>
       </div>
@@ -1945,8 +1982,8 @@
       </div>
       <div id="timelineDetailBody" class="text-sm text-slate-200 whitespace-pre-wrap break-words min-h-[3rem]"></div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-4">
-        <button id="btnTimelineDetailEdit" class="w-full py-2 rounded-xl border border-slate-700 hover:bg-slate-800 inline-flex items-center justify-center" aria-label="編集"><img src="./assets/edit_icon.png" alt="編集" class="w-5 h-5 object-contain" /></button>
-        <button id="btnTimelineDetailDelete" class="w-full py-2 rounded-xl border border-slate-700 hover:bg-slate-800 inline-flex items-center justify-center" aria-label="削除"><img src="./assets/Delete_icon.png" alt="削除" class="w-5 h-5 object-contain" /></button>
+        <button id="btnTimelineDetailEdit" class="w-full py-2 rounded-xl border border-slate-700 hover:bg-slate-800 inline-flex items-center justify-center icon-label-button" aria-label="編集"><span class="icon icon-edit icon-medium" aria-hidden="true"></span><span>編集</span></button>
+        <button id="btnTimelineDetailDelete" class="w-full py-2 rounded-xl border border-slate-700 hover:bg-slate-800 inline-flex items-center justify-center icon-label-button" aria-label="削除"><span class="icon icon-delete icon-medium" aria-hidden="true"></span><span>削除</span></button>
         <button id="btnTimelineDetailClose" class="text-slate-400 hover:text-slate-200 text-lg leading-none font-semibold" aria-label="閉じる">×</button>
       </div>
     </div>
@@ -2021,7 +2058,7 @@
         </div>
       </div>
       <div class="grid grid-cols-2 gap-2 mt-4">
-        <button id="btnDeleteLureMasterEdit" class="w-full py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold hidden inline-flex items-center justify-center" aria-label="削除"><img src="./assets/Delete_icon.png" alt="削除" class="w-5 h-5 object-contain" /></button>
+        <button id="btnDeleteLureMasterEdit" class="w-full py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold hidden inline-flex items-center justify-center icon-label-button" aria-label="削除"><span class="icon icon-delete icon-medium" aria-hidden="true"></span><span>削除</span></button>
         <button id="btnSaveLureMasterEdit" class="w-full py-2 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white font-semibold">保存</button>
       </div>
     </div>
@@ -2132,13 +2169,13 @@
     <div class="w-full px-2 pt-1 pb-[calc(env(safe-area-inset-bottom)+0.18rem)]">
       <div class="grid grid-cols-3 w-full items-center gap-0.5 rounded-2xl p-[0.1875rem]">
         <button id="navTrips" aria-label="釣行" title="釣行" class="w-2/3 justify-self-center min-w-0 h-8 px-2 rounded-xl bg-amber-700 hover:bg-amber-600 font-semibold text-xs leading-none whitespace-nowrap flex items-center justify-center">
-          <img src="./assets/trip_icon.png" alt="" class="w-[29px] h-[29px] object-contain" aria-hidden="true" />
+          <span class="icon icon-trip icon-nav" aria-hidden="true"></span>
         </button>
         <button id="navHome" aria-label="ホーム" title="ホーム" class="w-2/3 justify-self-center min-w-0 h-8 px-2 rounded-xl bg-slate-700 hover:bg-slate-600 font-semibold text-xs leading-none whitespace-nowrap flex items-center justify-center">
-          <img src="./assets/home_icon.png" alt="" class="w-[29px] h-[29px] object-contain" aria-hidden="true" />
+          <span class="icon icon-home icon-nav" aria-hidden="true"></span>
         </button>
         <button id="navCatches" aria-label="釣果" title="釣果" class="w-2/3 justify-self-center min-w-0 h-8 px-2 rounded-xl bg-sky-700 hover:bg-sky-600 font-semibold text-xs leading-none whitespace-nowrap flex items-center justify-center">
-          <img src="./assets/catch_icon.png" alt="" class="w-[29px] h-[29px] object-contain" aria-hidden="true" />
+          <span class="icon icon-catch icon-nav" aria-hidden="true"></span>
         </button>
       </div>
     </div>
@@ -2595,7 +2632,6 @@
     const navRecord = document.getElementById('navRecord');
     const navTrips = document.getElementById('navTrips');            // ★追加
     const navCatches = document.getElementById('navCatches');
-    const btnAddTripInTrips = document.getElementById('btnAddTripInTrips');
     const homeView = document.getElementById('homeView');
     const mainContent = document.getElementById('mainContent');
     const recordView = document.getElementById('recordView');
@@ -2676,7 +2712,6 @@
     if (navRecord) navRecord.onclick = () => showView('record');
     navTrips.onclick = () => { showView('trips'); autoLoadTrips(); };                                  // ★追加
     navCatches.onclick = () => { showView('catches'); autoLoadCatches(); };
-    if (btnAddTripInTrips) btnAddTripInTrips.onclick = () => openManualTripForm();
     document.getElementById('navSettings').onclick = () => { showView('settings'); };
 
     function collapseSettingsDetails() {
@@ -3619,11 +3654,11 @@
     }
 
     // ★追加：手動追加の場合、開始日が今日以外なら過去データから水温を取得
-    async function getWaterTempForManualEntry(lat, lng, startedAtIso, isManual = false) {
+    async function getWaterTempForManualEntry(lat, lng, startedAtIso, isManual = false, selectedPoint = null) {
       if (!isManual) return null;
       
       // ★修正：新しい統一関数を使用（当日 → leisure-api → MUR）
-      const result = await getWaterTempForManualEntryUnified(lat, lng, startedAtIso);
+      const result = await getWaterTempForManualEntryUnified(lat, lng, startedAtIso, selectedPoint);
       
       if (result) {
         LOG.app("[WaterTemp] got water temp successfully", {
@@ -3654,10 +3689,10 @@
      * 特徴: 当日データのみ、leisure-api (forecast) のみ使用
      * フォールバック: なし（失敗すれば null）
      */
-    async function getWaterTempForTodayOnly(lat, lon) {
+    async function getWaterTempForTodayOnly(lat, lon, selectedPoint = null) {
       try {
         // Step 1: 最寄りポイント検索
-        const point = await findNearestWaterTempPoint(lat, lon, 30);
+        const point = selectedPoint || await findNearestWaterTempPoint(lat, lon, 30);
         if (!point) {
           LOG.app('[getWaterTempForTodayOnly] No nearest point found');
           return null;
@@ -3731,7 +3766,7 @@
         });
         
         return {
-          temperature_c: isFinite(temp) ? Math.round(temp * 10) / 10 : null,
+          temperature_c: Number.isFinite(temp) ? Math.round(temp * 10) / 10 : null,
           date: today,
           point_name: point.name,
           point_code: point.code,
@@ -3758,7 +3793,7 @@
      * - 手動釣果追加時
      * - 編集画面での潮汐・水温再取得
      */
-    async function getWaterTempForManualEntryUnified(lat, lon, targetDate) {
+    async function getWaterTempForManualEntryUnified(lat, lon, targetDate, selectedPoint = null) {
       try {
         const targetDateStr = extractDateString(targetDate);  // "YYYY-MM-DD"
         const today = getTodayDateKeyJST();
@@ -3785,7 +3820,7 @@
         // ========================================
         if (isToday) {
           console.log('[getWaterTempForManualEntryUnified] Attempting Step1 (today logic)...');
-          const result = await getWaterTempForTodayOnly(lat, lon);
+          const result = await getWaterTempForTodayOnly(lat, lon, selectedPoint);
           
           if (result) {
             LOG.app('[getWaterTempForManualEntryUnified] ✅ Step1 succeeded', {
@@ -3806,7 +3841,7 @@
         const leisureResult = await (async () => {
           try {
             // 最寄りポイント検索
-            const point = await findNearestWaterTempPoint(lat, lon, 30);
+            const point = selectedPoint || await findNearestWaterTempPoint(lat, lon, 30);
             if (!point) {
               console.warn('[Step2-leisure] No nearest point found');
               LOG.app('[Step2-leisure] No nearest point found');
@@ -3964,7 +3999,7 @@
         console.log('[getWaterTempForManualEntryUnified] Attempting Step3 (MUR via GAS)...');
         
         try {
-          const murResult = await fetchWaterTempViaGasMur(lat, lon, targetDate);
+          const murResult = await fetchWaterTempViaGasMur(lat, lon, targetDate, selectedPoint);
           
           if (murResult) {
             LOG.app('[getWaterTempForManualEntryUnified] ✅ Step3 succeeded', {
@@ -4102,10 +4137,10 @@
     // ============================================
     // ★追加：Map Modal Variables 
     // ============================================
-    let harborModalPortData = [];              // マップモーダル用港データ
+    let mapModalPoints = [];                   // マップモーダル用水温地点データ
     let mapModalInstance = null;               // Google Maps インスタンス
     let mapModalMarkers = [];                  // モーダル内のマーカー配列
-    let selectedModalPort = null;              // モーダルで選択中のポイント
+    let selectedModalPoint = null;             // モーダルで選択中のポイント
     let mapModalCallback = null;               // モーダル確定時のコールバック
     
     const sheetIdEl = document.getElementById('sheetId');
@@ -5844,7 +5879,7 @@
     // ===== PWA: Service Worker 登録 =====
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw_v5.js?v=5.0.2', {
+        navigator.serviceWorker.register('./sw_v5.js?v=5.0.3', {
           scope: './'
         })
           .then(registration => {
@@ -6018,6 +6053,7 @@
             selected_location_name: p.selected_location_name,
             selected_location_lat: p.selected_location_lat,
             selected_location_lng: p.selected_location_lng,
+            selected_location_code: p.selected_location_code,
             start_location_candidates: p.start_location_candidates,
             start_weather: p.start_weather,
             end_weather: p.end_weather,
@@ -6178,6 +6214,7 @@
         selected_location_name: null,
         selected_location_lat: null,
         selected_location_lng: null,
+        selected_location_code: null,
         topics: [],  // ★追加：トピック記録
         updatedAt: new Date().toISOString()
       };
@@ -7287,19 +7324,18 @@
       console.log('[Map Modal] Opening for manual trip with center:', centerLat, centerLng);
       
       mapModalCallback = callback;
-      selectedModalPort = null;
+      selectedModalPoint = null;
 
-      // 港データを確保（localStorage or シート）
       try {
-        const harborCache = await ensureHarborCache();
-        if (!harborCache || !harborCache.mapped || harborCache.mapped.length === 0) {
-          throw new Error('Harbor data is empty');
-        }
-        harborModalPortData = harborCache.mapped;
-        console.log('[Map Modal] ✅ Harbor data loaded:', harborModalPortData.length, 'ports');
+        await configInitPromise;
+        if (!SHEET_ID) throw new Error('シートIDが設定されていません');
+          const points = await loadWaterTempPointsFromSheet();
+        if (!points.mapped.length) throw new Error('地点リストに水温地点がありません');
+        mapModalPoints = points.mapped;
+        console.log('[Map Modal] Water temperature points loaded:', mapModalPoints.length);
       } catch (err) {
-        console.error('[Map Modal] ❌ Failed to load harbor data:', err?.message || err);
-        alert('港データの読み込みに失敗しました: ' + (err?.message || '不明なエラー'));
+        console.error('[Map Modal] Failed to load water temperature points:', err?.message || err);
+        alert('水温地点の読み込みに失敗しました: ' + (err?.message || '不明なエラー'));
         return;
       }
 
@@ -7385,7 +7421,7 @@
         mapModalInstance = null;
       }
 
-      selectedModalPort = null;
+      selectedModalPoint = null;
       mapModalCallback = null;
 
       console.log('[Map Modal] Closed');
@@ -7395,7 +7431,7 @@
      * モーダル内のマップにピンを表示
      */
     function displayMapModalPins() {
-      if (!mapModalInstance || !harborModalPortData || harborModalPortData.length === 0) {
+      if (!mapModalInstance || !mapModalPoints.length) {
         console.warn('[Display Pins] No data to display');
         return;
       }
@@ -7404,20 +7440,20 @@
       mapModalMarkers.forEach(m => m.setMap(null));
       mapModalMarkers = [];
 
-      console.log('[Display Pins] Displaying', harborModalPortData.length, 'pins');
+      console.log('[Display Pins] Displaying', mapModalPoints.length, 'pins');
 
       // ポイント毎にマーカーを作成
-      harborModalPortData.forEach((port, idx) => {
+      mapModalPoints.forEach((point) => {
         const marker = new google.maps.Marker({
-          position: { lat: port.lat, lng: port.lon },
+          position: { lat: point.lat, lng: point.lon },
           map: mapModalInstance,
-          title: port.hn,
+          title: point.name || String(point.code),
           icon: 'http://maps.google.com/mapfiles/ms/icons/blue-dot.png'
         });
 
         marker.addListener('click', () => {
-          console.log('[Map Modal] Marker clicked:', port.hn);
-          selectPortForModal(port);
+          console.log('[Map Modal] Marker clicked:', point.name);
+          selectPointForModal(point);
         });
 
         mapModalMarkers.push(marker);
@@ -7427,26 +7463,26 @@
     /**
      * モーダル右側のポイントリストを更新
      */
-    function updateMapModalPortList() {
+    function updateMapModalPointList() {
       const listContainer = document.getElementById('portListView');
       if (!listContainer) return;
 
       listContainer.innerHTML = '';
 
-      if (!harborModalPortData || harborModalPortData.length === 0) {
+      if (!mapModalPoints.length) {
         listContainer.innerHTML = '<div style="text-align: center; color: #999; padding: 20px;">利用可能なポイントがありません</div>';
         return;
       }
 
-      harborModalPortData.forEach((port, idx) => {
+      mapModalPoints.forEach((point) => {
         const item = document.createElement('div');
-        item.className = 'port-item-modal' + (selectedModalPort?.lon === port.lon && selectedModalPort?.lat === port.lat ? ' selected' : '');
+        item.className = 'port-item-modal' + (selectedModalPoint?.lon === point.lon && selectedModalPoint?.lat === point.lat ? ' selected' : '');
         item.innerHTML = `
-          <strong>${port.hn}</strong><br/>
-          <small>${port.pn}<br/>📍 ${port.lat.toFixed(4)}, ${port.lon.toFixed(4)}</small>
+          <strong>${point.name || point.code}</strong><br/>
+          <small>📍 ${point.lat.toFixed(4)}, ${point.lon.toFixed(4)}</small>
         `;
         item.style.cursor = 'pointer';
-        item.onclick = () => selectPortForModal(port);
+        item.onclick = () => selectPointForModal(point);
         
         listContainer.appendChild(item);
       });
@@ -7455,22 +7491,22 @@
     /**
      * モーダル内でポイントを選択
      */
-    function selectPortForModal(port) {
-      if (!port) return;
+    function selectPointForModal(point) {
+      if (!point) return;
 
-      selectedModalPort = port;
-      console.log('[Select Port] Selected:', port.hn);
+      selectedModalPoint = point;
+      console.log('[Select Point] Selected:', point.name);
 
       // マップを選択ポイント中心にズーム
       if (mapModalInstance) {
-        mapModalInstance.setCenter({ lat: port.lat, lng: port.lon });
+        mapModalInstance.setCenter({ lat: point.lat, lng: point.lon });
         mapModalInstance.setZoom(14);
       }
 
       // マーカーを更新（選択状態の色変更）
       mapModalMarkers.forEach(m => {
         const pos = m.getPosition();
-        const isSelected = pos.lat() === port.lat && pos.lng() === port.lon;
+        const isSelected = pos.lat() === point.lat && pos.lng() === point.lon;
         m.setIcon(isSelected 
           ? 'http://maps.google.com/mapfiles/ms/icons/red-dot.png'
           : 'http://maps.google.com/mapfiles/ms/icons/blue-dot.png'
@@ -7482,16 +7518,16 @@
      * 「確定」ボタンクリック時
      */
     function confirmMapSelection() {
-      if (!selectedModalPort) {
+      if (!selectedModalPoint) {
         alert('ポイントを選択してください');
         return;
       }
 
-      console.log('[Confirm] Selected port:', selectedModalPort.hn);
+      console.log('[Confirm] Selected point:', selectedModalPoint.name);
 
       // コールバック関数を実行
       if (mapModalCallback) {
-        mapModalCallback(selectedModalPort);
+        mapModalCallback(selectedModalPoint);
       }
 
       // モーダルを閉じる
@@ -7508,20 +7544,20 @@
       let nearest = null;
       let minDist = Infinity;
 
-      harborModalPortData.forEach(port => {
-        const dist = calculateDistanceMeters(lat, lng, port.lat, port.lon);
+      mapModalPoints.forEach(point => {
+        const dist = calculateDistanceMeters(lat, lng, point.lat, point.lon);
         if (dist < minDist) {
           minDist = dist;
-          nearest = port;
+          nearest = point;
         }
       });
 
       // 5km以内なら自動選択
       if (nearest && minDist < 5000) {
-        console.log('[Map Click] Auto-selected nearest:', nearest.hn, 'distance:', (minDist/1000).toFixed(1), 'km');
-        selectPortForModal(nearest);
+        console.log('[Map Click] Auto-selected nearest:', nearest.name, 'distance:', (minDist/1000).toFixed(1), 'km');
+        selectPointForModal(nearest);
       } else {
-        console.log('[Map Click] No port within 5km');
+        console.log('[Map Click] No point within 5km');
       }
     }
 
@@ -9115,6 +9151,45 @@
       return chosen;
     }
 
+    async function getSelectedTripWaterPoint(trip) {
+      const { selected_location_name: name, selected_location_lat: lat, selected_location_lng: lon } = trip;
+      if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+        throw new Error('水温地点が未設定です。地図から地点を選択してください。');
+      }
+      if (trip.selected_location_code != null && String(trip.selected_location_code).trim()) {
+        return { name, lat, lon, code: trip.selected_location_code };
+      }
+
+      await configInitPromise;
+      if (!SHEET_ID) throw new Error('地点リストを読み込めません。シートIDを確認してください。');
+      const points = await loadWaterTempPointsFromSheet();
+      const matches = points.mapped.filter(point =>
+        (point.name || String(point.code)) === name &&
+        Math.abs(point.lat - lat) < 0.000001 && Math.abs(point.lon - lon) < 0.000001
+      );
+      const codes = [...new Set(matches.map(point => String(point.code)))];
+      if (codes.length !== 1) {
+        throw new Error('選択地点のコードを特定できません。地図から地点を選択し直してください。');
+      }
+      return { name, lat, lon, code: codes[0] };
+    }
+
+    async function fetchSelectedTripWaterTemp(trip, targetDate) {
+      const point = await getSelectedTripWaterPoint(trip);
+      const hasTemperature = value => value !== null && value !== undefined && value !== ''
+        && Number.isFinite(Number(value));
+      let waterTemp = targetDate
+        ? await getWaterTempForManualEntry(point.lat, point.lon, targetDate, true, point)
+        : null;
+      if (!hasTemperature(waterTemp?.temperature_c)) {
+        waterTemp = await fetchTodayWaterTempByNearest(point.lat, point.lon, targetDate || null, point);
+      }
+      if (!hasTemperature(waterTemp?.temperature_c)) {
+        throw new Error('選択地点の水温を取得できませんでした');
+      }
+      return { point, waterTemp };
+    }
+
     function getTodayDateKeyJST(){
       const now = new Date();
       const y = now.getFullYear();
@@ -9125,11 +9200,11 @@
       return key;
     }
 
-    async function fetchTodayWaterTempByNearest(lat, lon, targetDate = null){
+    async function fetchTodayWaterTempByNearest(lat, lon, targetDate = null, selectedPoint = null){
       console.log('[fetchTodayWaterTempByNearest] Called with:', { lat, lon, targetDate });
       
       // ★追加：キャッシュチェック (1時間TTL)
-      const cacheKey = `${lat.toFixed(4)},${lon.toFixed(4)},${targetDate || 'today'}`;
+      const cacheKey = `${lat.toFixed(4)},${lon.toFixed(4)},${targetDate || 'today'},${selectedPoint?.code ?? ''}`;
       const cached = waterTempCache[cacheKey];
       const startTime = performance.now();
       
@@ -9171,7 +9246,7 @@
       if (isTargetDatePast) {
         try {
           console.log('[fetchTodayWaterTempByNearest] Past date detected, attempting MUR via GAS...');
-          const murResult = await fetchWaterTempViaGasMur(lat, lon, targetDate);
+          const murResult = await fetchWaterTempViaGasMur(lat, lon, targetDate, selectedPoint);
           if (murResult) {
             console.log('[fetchTodayWaterTempByNearest] MUR result received:', {
               temperature_c: murResult.temperature_c,
@@ -9191,7 +9266,7 @@
         if (provider === 'mur') {
           try {
             console.log('[fetchTodayWaterTempByNearest] Attempting MUR via GAS...');
-            const murResult = await fetchWaterTempViaGasMur(lat, lon, targetDate);
+            const murResult = await fetchWaterTempViaGasMur(lat, lon, targetDate, selectedPoint);
             if (murResult) {
               console.log('[fetchTodayWaterTempByNearest] MUR result received:', {
                 temperature_c: murResult.temperature_c,
@@ -9212,7 +9287,7 @@
       if (!result) {
         try {
           console.log('[fetchTodayWaterTempByNearest] Attempting Worker...');
-          result = await fetchWaterTempViaWorkerPoints(lat, lon, targetDate);
+          result = await fetchWaterTempViaWorkerPoints(lat, lon, targetDate, selectedPoint);
           if (result) {
             console.log('[fetchTodayWaterTempByNearest] Worker result received:', {
               temperature_c: result.temperature_c,
@@ -9261,7 +9336,7 @@
       return isNaN(fallback) ? new Date().toISOString() : fallback.toISOString();
     }
 
-    async function fetchWaterTempViaGasMur(lat, lon, targetDate = null) {
+    async function fetchWaterTempViaGasMur(lat, lon, targetDate = null, selectedPoint = null) {
       const isoTime = normalizeWaterTempTargetIso(targetDate);
       const latestToken = await configStorage.getItem('WORKERS_AUTH_TOKEN');
       
@@ -9379,14 +9454,14 @@
         const dist = typeof json.bestDistanceKm === 'number' ? Math.round(json.bestDistanceKm * 10) / 10 : null;
         
         // ★修正：MUR SST の場合、最寄り地点の名前を探す
-        let pointName = 'SST-MUR';  // デフォルト値（最寄り地点が見つからない場合）
+        let pointName = selectedPoint ? `${selectedPoint.name}[SST-MUR]` : 'SST-MUR';
         let pointCode = 'mur_sst';  // MUR SST を示すコード
         let nearestPointName = null;  // 最寄り地点名を保存
         const murLat = json.bestPoint?.latitude;
         const murLon = json.bestPoint?.longitude;
         
         // 最寄りの地点を検索（候補リスト生成用）
-        if (typeof murLat === 'number' && typeof murLon === 'number') {
+        if (!selectedPoint && typeof murLat === 'number' && typeof murLon === 'number') {
           const nearestPoint = await findNearestWaterTempPoint(murLat, murLon, 30);
           if (nearestPoint) {
             nearestPointName = nearestPoint.name;  // 最寄り地点名を保存
@@ -9495,7 +9570,7 @@
         const temp = today_data ? parseFloat(today_data.temperature) : null;
 
         const result = {
-          temperature_c: isFinite(temp) ? Math.round(temp * 10) / 10 : null,
+          temperature_c: Number.isFinite(temp) ? Math.round(temp * 10) / 10 : null,
           date: targetDate  // ★修正：返された日時ではなく、渡された targetDate を返す
         };
 
@@ -9507,7 +9582,7 @@
       }
     }
 
-    async function fetchWaterTempViaWorkerPoints(lat, lon, targetDate = null){
+    async function fetchWaterTempViaWorkerPoints(lat, lon, targetDate = null, selectedPoint = null){
       const tag = `[lat=${lat?.toFixed?.(5)}, lon=${lon?.toFixed?.(5)}]`;
       try{
         // ★修正：storage から最新の Worker URL を取得（必須）
@@ -9530,7 +9605,7 @@
           return null;
         }
 
-        const point = await findNearestWaterTempPoint(lat, lon, 30);
+        const point = selectedPoint || await findNearestWaterTempPoint(lat, lon, 30);
         if (!point){
           if (DEBUG_WATER) LOG.wt("no nearest point found", { radiusKm: 30 });
           return null;
@@ -9616,7 +9691,7 @@
         console.log('[fetchWaterTempViaWorkerPoints] Matched data:', { targetDateKey, found: !!matchedData, temperature_c: temp });
 
         // ★追加：複数の近いポイントを候補として取得（MUR と統一するため）
-        const pc = await loadWaterTempPointsFromSheet();
+        const pc = selectedPoint ? { mapped: [] } : await loadWaterTempPointsFromSheet();
         const nearbyPoints = pc.mapped
           .map(p => ({ ...p, dist: haversineDistance(lat, lon, p.lat, p.lon) }))
           .sort((a, b) => a.dist - b.dist)
@@ -9637,7 +9712,7 @@
           point_name: point.name,
           dist_km: point.dist,
           date: targetDate || matchedData?.datetime || null,  // targetDate を優先
-          temperature_c: isFinite(temp) ? Math.round(temp*10)/10 : null,
+          temperature_c: Number.isFinite(temp) ? Math.round(temp*10)/10 : null,
           graph_min: data?.temperature_min_of_graph ?? null,
           graph_max: data?.temperature_max_of_graph ?? null,
           location_candidates: location_candidates,
@@ -10670,8 +10745,8 @@
             <div class="grid md:grid-cols-2 gap-3 mt-2" data-role="trip-catches-list"></div>
           </div>
           <div class="flex justify-end gap-2 mt-3">
-            <button type="button" data-role="trip-delete" class="px-2 py-1.5 bg-red-600 hover:bg-red-700 rounded text-white text-xs font-medium inline-flex items-center justify-center" aria-label="削除"><img src="./assets/Delete_icon.png" alt="削除" class="w-4 h-4 object-contain" /></button>
-            <button type="button" data-role="trip-edit" class="px-2 py-1.5 bg-blue-600 hover:bg-blue-700 rounded text-white text-xs font-medium inline-flex items-center justify-center" aria-label="編集"><img src="./assets/edit_icon.png" alt="編集" class="w-4 h-4 object-contain" /></button>
+            <button type="button" data-role="trip-delete" class="px-2 py-1.5 bg-red-600 hover:bg-red-700 rounded text-white text-xs font-medium inline-flex items-center justify-center icon-label-button" aria-label="削除"><span class="icon icon-delete icon-small" aria-hidden="true"></span><span>削除</span></button>
+            <button type="button" data-role="trip-edit" class="px-2 py-1.5 bg-blue-600 hover:bg-blue-700 rounded text-white text-xs font-medium inline-flex items-center justify-center icon-label-button" aria-label="編集"><span class="icon icon-edit icon-small" aria-hidden="true"></span><span>編集</span></button>
           </div>
         `;
 
@@ -10737,6 +10812,7 @@
             let selected_location_name = null;
             let selected_location_lat = null;
             let selected_location_lng = null;
+            let selected_location_code = null;
             let raw_catches = [];
             const loadedRaw = await loadTripRawWithFallback(thisTripId, col.raw_json >= 0 ? tripRow[col.raw_json] : null);
             if (loadedRaw) {
@@ -10757,8 +10833,9 @@
                 topics = Array.isArray(raw?.topics) ? raw.topics : [];
                 gps_track = raw?.gps_track || null;
                 selected_location_name = raw?.selected_location_name || null;
-                selected_location_lat = Number.isFinite(Number(raw?.selected_location_lat)) ? Number(raw.selected_location_lat) : null;
-                selected_location_lng = Number.isFinite(Number(raw?.selected_location_lng)) ? Number(raw.selected_location_lng) : null;
+                selected_location_lat = raw?.selected_location_lat != null && raw.selected_location_lat !== '' && Number.isFinite(Number(raw.selected_location_lat)) ? Number(raw.selected_location_lat) : null;
+                selected_location_lng = raw?.selected_location_lng != null && raw.selected_location_lng !== '' && Number.isFinite(Number(raw.selected_location_lng)) ? Number(raw.selected_location_lng) : null;
+                selected_location_code = raw?.selected_location_code ?? null;
                 raw_catches = Array.isArray(raw?.catches) ? raw.catches : [];
               }
             } catch (e) {
@@ -10772,6 +10849,7 @@
               selected_location_name = null;
               selected_location_lat = null;
               selected_location_lng = null;
+              selected_location_code = null;
               raw_catches = [];
             }
 
@@ -10872,16 +10950,12 @@
               tide_daily_cache: {},
               manualStarted: true,  // 既存データ編集なので手動扱い
               memo: tripRow[col.memo] || null,  // ★追加：メモを保存
-              selected_location_name: selected_location_name || (start_tide?.harbor?.hn || null),
+              selected_location_name: selected_location_name,
               selected_location_lat: selected_location_lat,
-              selected_location_lng: selected_location_lng
+              selected_location_lng: selected_location_lng,
+              selected_location_code: selected_location_code
             };
 
-            if (typeof draft.lat === 'number' && typeof draft.lng === 'number') {
-              if (typeof draft.selected_location_lat !== 'number') draft.selected_location_lat = draft.lat;
-              if (typeof draft.selected_location_lng !== 'number') draft.selected_location_lng = draft.lng;
-            }
-            
             console.log('[TripCard] draft set:', {
               col_water_temp_c: col.water_temp_c,
               col_water_temp_point: col.water_temp_point,
@@ -10988,9 +11062,9 @@
 
               // ★追加：編集ボタン
               const btnEdit = document.createElement('button');
-              btnEdit.className = 'ml-2 inline-flex items-center justify-center w-8 h-8 rounded bg-blue-900 hover:bg-blue-800';
+              btnEdit.className = 'ml-2 inline-flex items-center justify-center h-8 rounded bg-blue-900 hover:bg-blue-800 icon-label-button';
               btnEdit.setAttribute('aria-label', '編集');
-              btnEdit.innerHTML = '<img src="./assets/edit_icon.png" alt="編集" class="w-4 h-4 object-contain" />';
+              btnEdit.innerHTML = '<span class="icon icon-edit icon-small" aria-hidden="true"></span><span>編集</span>';
               btnEdit.onclick = async (e) => {
                 e.stopPropagation();
                 
@@ -11135,9 +11209,9 @@
               };
 
               const btnDelete = document.createElement('button');
-              btnDelete.className = 'ml-2 inline-flex items-center justify-center w-8 h-8 rounded bg-red-900 hover:bg-red-800';
+              btnDelete.className = 'ml-2 inline-flex items-center justify-center h-8 rounded bg-red-900 hover:bg-red-800 icon-label-button';
               btnDelete.setAttribute('aria-label', '削除');
-              btnDelete.innerHTML = '<img src="./assets/Delete_icon.png" alt="削除" class="w-4 h-4 object-contain" />';
+              btnDelete.innerHTML = '<span class="icon icon-delete icon-small" aria-hidden="true"></span><span>削除</span>';
               btnDelete.onclick = async (e) => {
                 e.stopPropagation();
                 console.log('[DEBUG-EditDelete] 1. Delete button clicked in edit modal, idx:', idx);
@@ -11228,9 +11302,9 @@
                       `;
 
                       const btnDeleteTemp = document.createElement('button');
-                      btnDeleteTemp.className = 'ml-2 inline-flex items-center justify-center w-8 h-8 rounded bg-red-900 hover:bg-red-800';
+                      btnDeleteTemp.className = 'ml-2 inline-flex items-center justify-center h-8 rounded bg-red-900 hover:bg-red-800 icon-label-button';
                       btnDeleteTemp.setAttribute('aria-label', '削除');
-                      btnDeleteTemp.innerHTML = '<img src="./assets/Delete_icon.png" alt="削除" class="w-4 h-4 object-contain" />';
+                      btnDeleteTemp.innerHTML = '<span class="icon icon-delete icon-small" aria-hidden="true"></span><span>削除</span>';
                       btnDeleteTemp.onclick = async (e) => {
                         e.stopPropagation();
                         console.log('[DEBUG-EditDeleteNested] 1. Nested delete button clicked, i:', i);
@@ -11901,17 +11975,22 @@
 
 
     // ===== アクション =====
-    function applySelectedLocationToDraft(startedAtIso) {
-      if (!selectedLocationCandidate) return false;
-      draft.startedAt = startedAtIso || nowIsoLocal();
-      draft.selected_location_name = selectedLocationCandidate.name;
-      draft.selected_location_lat = selectedLocationCandidate.lat;
-      draft.selected_location_lng = selectedLocationCandidate.lng;
-      draft.start_location_candidates = currentLocationCandidates.map(candidate => ({
+    function setTripLocationCandidate(candidate, candidates) {
+      draft.selected_location_name = candidate.name;
+      draft.selected_location_lat = candidate.lat;
+      draft.selected_location_lng = candidate.lng;
+      draft.selected_location_code = candidate.code ?? null;
+      draft.start_location_candidates = candidates.map(candidate => ({
         ...candidate,
         latitude: candidate.lat,
         longitude: candidate.lng
       }));
+    }
+
+    function applySelectedLocationToDraft(startedAtIso) {
+      if (!selectedLocationCandidate) return false;
+      draft.startedAt = startedAtIso || nowIsoLocal();
+      setTripLocationCandidate(selectedLocationCandidate, currentLocationCandidates);
       draft.status = 'active';
       resetAndPrefetchLureMasterOnTripStart();
       return true;
@@ -12048,11 +12127,16 @@
           try{
             if (DEBUG_WATER) LOG.wt("continueStartTripAfterLocationSelection: fetch water temp", { lat: draft.selected_location_lat, lng: draft.selected_location_lng });
             // ★修正: 新規釣行開始は当日のみなので getWaterTempForTodayOnly() を使用
-            draft.start_water_temp = await getWaterTempForTodayOnly(draft.selected_location_lat, draft.selected_location_lng);
+            const point = await getSelectedTripWaterPoint(draft);
+            draft.start_water_temp = await getWaterTempForTodayOnly(point.lat, point.lon, point);
+            if (draft.start_water_temp?.temperature_c == null) {
+              throw new Error('水温データがありません');
+            }
             console.log('[continueStartTripAfterLocationSelection] ✅ Water temp fetched:', { temp_c: draft.start_water_temp?.temperature_c, pointName: draft.start_water_temp?.point_name });
             if (DEBUG_WATER) LOG.wt("continueStartTripAfterLocationSelection: water temp result", draft.start_water_temp);
           }catch(e){
             console.warn("[continueStartTripAfterLocationSelection] ❌ Water temp fetch failed:", e?.message||e);
+            showError('選択地点の水温を取得できません: ' + (e?.message || e));
           }
           
           // 潮流画像取得対象かどうかをフロント側で判定（座標ベース）
@@ -12107,6 +12191,7 @@
     let currentLocationCandidates = []; // 利用可能な位置候補
     let pendingLocationConfirmation = false; // モーダルでの選択確認待機中
     let selectedLocationCandidate = null; // ユーザーが選択した位置
+    let pendingManualTripSelection = null;
 
     // ★追加：位置選択モーダルを表示
     async function showLocationSelectionModal(lat, lng) {
@@ -12115,49 +12200,40 @@
       console.log('[LocationModal] 🟦 START showLocationSelectionModal', { lat, lng });
 
       try {
-        // 位置候補を取得（水温APIの結果を利用）
-        console.log('[LocationModal] 📍 Fetching location candidates via water temp API:', { lat, lng });
-        let candidates = [];
+        const nearby = await getNearestLocationCandidates(lat, lng);
+        const candidates = nearby.map(point => ({
+          ...point,
+          name: point.name || String(point.code),
+          lat: point.latitude,
+          lng: point.longitude
+        }));
         
         try {
-          const waterTempResult = await fetchTodayWaterTempByNearest(lat, lng);
+          const waterTempResult = await fetchTodayWaterTempByNearest(lat, lng, pendingManualTripSelection?.startedIso || null);
           console.log('[LocationModal] ✅ Water temp API result:', { 
             temperature_c: waterTempResult?.temperature_c,
             point_name: waterTempResult?.point_name,
             candidates_count: waterTempResult?.location_candidates?.length || 0
           });
           
-          // GASが返した位置候補を取得
           if (Array.isArray(waterTempResult?.location_candidates)) {
-            candidates = waterTempResult.location_candidates.map((c, idx) => ({
-              name: c.point_name || c.name || '位置' + (idx + 1),
-              lat: c.latitude ?? c.lat,
-              lng: c.longitude ?? c.lng ?? c.lon,
-              code: c.point_code || c.code || null,
-              distance_km: c.distance_km,
-              temperature_c: c.temperature_c
-            })).filter(c => Number.isFinite(c.lat) && Number.isFinite(c.lng));
-            console.log('[LocationModal] ✅ Candidates extracted:', { count: candidates.length, candidates: candidates });
+            for (const candidate of candidates) {
+              const apiPoint = waterTempResult.location_candidates.find(c =>
+                String(c.point_code ?? c.code ?? '') === String(candidate.code)
+              );
+              if (apiPoint?.temperature_c != null) candidate.temperature_c = apiPoint.temperature_c;
+            }
           }
         } catch (apiErr) {
           console.warn('[LocationModal] ⚠️ Water temp API failed:', apiErr?.message);
         }
 
-        if (candidates.length < 5) {
-          try {
-            const nearby = await getNearestLocationCandidates(lat, lng);
-            for (const point of nearby) {
-              if (!candidates.some(c => c.code === point.code)) {
-                candidates.push({ ...point, lat: point.latitude, lng: point.longitude });
-              }
-            }
-          } catch (err) {
-            console.warn('[LocationModal] Could not load additional location candidates:', err);
-          }
-        }
-        candidates = candidates.slice(0, 5);
-        
         if (!candidates || candidates.length === 0) {
+          if (pendingManualTripSelection) {
+            alert('入力した座標の地点候補を取得できませんでした。地点リストを確認してください。');
+            hideUploadingOverlay();
+            return false;
+          }
           console.warn('[LocationModal] ⚠️ No candidates found, using GPS location as default');
           selectedLocationCandidate = {
             name: '現在地',
@@ -12217,7 +12293,8 @@
         }
 
         // モーダルを表示
-        if (inpLocationStartTime) {
+        document.getElementById('locationSelectionTimeWrap').classList.toggle('hidden', !!pendingManualTripSelection);
+        if (inpLocationStartTime && !pendingManualTripSelection) {
           setDateTimeSelectorValue(inpLocationStartTime, toLocalInputValue(new Date()).slice(-5));
         }
         const modal = document.getElementById('locationSelectionModal');
@@ -12246,10 +12323,11 @@
     function closeLocationSelectionModal() {
       const modal = document.getElementById('locationSelectionModal');
       modal.classList.add('hidden');
-      document.body.style.overflow = 'auto';
+      document.body.style.overflow = pendingManualTripSelection ? 'hidden' : 'auto';
       console.log('[locationSelectionModal] 🔓 Body overflow unlocked');
       
       pendingLocationConfirmation = false;
+      pendingManualTripSelection = null;
       selectedLocationCandidate = null;
     }
 
@@ -12512,57 +12590,7 @@
           return;
         }
 
-        // 釣果リストを再描画
-        const ctsList = draft.catches || [];
-        console.log('[CloseCatchModal] Redrawing catch list, count:', ctsList.length);
-        editCatchList.innerHTML = '';
-        editCatchCount.textContent = ctsList.length;
-
-        // ★修正：draft.catches は既に正規化されたオブジェクト形式なので直接使用
-        ctsList.forEach((c, i) => {
-          const catchObjTemp = c;  // ★修正：オブジェクトをそのまま使用
-
-          const itemTemp = document.createElement('div');
-          itemTemp.className = 'bg-slate-800 rounded-lg p-3 flex items-start justify-between';
-
-          const contentTemp = document.createElement('div');
-          contentTemp.className = 'flex-1 cursor-pointer hover:bg-slate-700/30 rounded p-1 transition';
-          
-          let timeStrTemp = '';
-          if (catchObjTemp.timestamp) {
-            const d = new Date(catchObjTemp.timestamp);
-            // ★修正（v1.5.2b）：秒を表示しない（分までとする）
-            timeStrTemp = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
-          }
-          
-          const tideInfoTemp = [];
-          if (catchObjTemp.tide_trend) tideInfoTemp.push(catchObjTemp.tide_trend);
-          if (catchObjTemp.tide_level_cm != null) tideInfoTemp.push(catchObjTemp.tide_level_cm + ' cm');
-          const tideStrTemp = tideInfoTemp.length > 0 ? tideInfoTemp.join(' ') : '';
-          
-          contentTemp.innerHTML = `
-            <div class="font-semibold text-slate-100 text-sm">${catchObjTemp.species || '(魚種未設定)'} ${catchObjTemp.size_cm ? catchObjTemp.size_cm + ' cm' : ''}</div>
-            <div class="text-slate-400 text-xs mt-1">${timeStrTemp}</div>
-            ${tideStrTemp ? `<div class="text-slate-300 text-xs mt-1">${tideStrTemp}</div>` : ''}
-          `;
-
-          const btnDeleteTemp = document.createElement('button');
-          btnDeleteTemp.className = 'ml-2 inline-flex items-center justify-center w-8 h-8 rounded bg-red-900 hover:bg-red-800';
-          btnDeleteTemp.setAttribute('aria-label', '削除');
-          btnDeleteTemp.innerHTML = '<img src="./assets/Delete_icon.png" alt="削除" class="w-4 h-4 object-contain" />';
-          btnDeleteTemp.onclick = async (e) => {
-            e.stopPropagation();
-            if (confirm('この釣果を削除しますか？')) {
-              draft.catches.splice(i, 1);
-              await saveDraft(draft);
-              closeCatchModal(); // 再度釣果リストを描画
-            }
-          };
-
-          itemTemp.appendChild(contentTemp);
-          itemTemp.appendChild(btnDeleteTemp);
-          editCatchList.appendChild(itemTemp);
-        });
+        renderEditCatchList();
 
         // モーダルを表示
         console.log('[CloseCatchModal] Before showing modal - current display:', window.getComputedStyle(tripEditModal).display);
@@ -13124,7 +13152,13 @@
                       candidate.latitude, 
                       candidate.longitude, 
                       targetDate, 
-                      true
+                      true,
+                      candidate.code ? {
+                        name: candidate.name,
+                        lat: candidate.latitude,
+                        lon: candidate.longitude,
+                        code: candidate.code
+                      } : null
                     );
                     console.log('[catchLocationSelect change] Historical fetch result:', waterTemp);
                   }
@@ -13532,9 +13566,15 @@
           const targetDate = draft.startedAt || catchForm.timestamp || nowIsoLocal();
           let fetchedTripWaterTemp = null;
           try {
-            fetchedTripWaterTemp = await getWaterTempForManualEntry(primaryLat, primaryLng, targetDate, true);
-            if (!hasWaterTempValue(fetchedTripWaterTemp?.temperature_c)) {
-              fetchedTripWaterTemp = await fetchTodayWaterTempByNearest(primaryLat, primaryLng, targetDate);
+            if (draft.selected_location_name) {
+              const result = await fetchSelectedTripWaterTemp(draft, targetDate);
+              fetchedTripWaterTemp = result.waterTemp;
+              draft.selected_location_code = result.point.code;
+            } else {
+              fetchedTripWaterTemp = await getWaterTempForManualEntry(primaryLat, primaryLng, targetDate, true);
+              if (!hasWaterTempValue(fetchedTripWaterTemp?.temperature_c)) {
+                fetchedTripWaterTemp = await fetchTodayWaterTempByNearest(primaryLat, primaryLng, targetDate);
+              }
             }
           } catch (waterErr) {
             console.warn('[submitCatch] trip water temp fetch failed:', waterErr?.message || waterErr);
@@ -13959,6 +13999,7 @@
     const btnSaveTrip   = document.getElementById('btnSaveTrip');
 
     let selectedManualTripLocation = null;
+    let manualTripReusingDraft = false;
 
     function updateManualTripLocationDisplay(){
       const lat = inpTripLat.value === '' ? NaN : Number(inpTripLat.value);
@@ -13983,9 +14024,9 @@
       await openMapModalForManualTrip(
         Number.isFinite(lat) ? lat : 34.6165,
         Number.isFinite(lng) ? lng : 135.0224,
-        (port) => {
-          const selectedLat = port?.lat == null ? NaN : Number(port.lat);
-          const selectedLng = port?.lon == null ? NaN : Number(port.lon);
+        (point) => {
+          const selectedLat = point?.lat == null ? NaN : Number(point.lat);
+          const selectedLng = point?.lon == null ? NaN : Number(point.lon);
           if (!Number.isFinite(selectedLat) || !Number.isFinite(selectedLng)) {
             alert('選択した地点の座標を取得できませんでした。');
             return;
@@ -13996,7 +14037,8 @@
             tripId: draft.tripId,
             lat: selectedLat,
             lng: selectedLng,
-            name: port.hn || port.pn || '選択した地点'
+            name: point.name || String(point.code),
+            code: point.code
           };
           updateManualTripLocationDisplay();
         }
@@ -14288,6 +14330,7 @@
         selected_location_name: d.selected_location_name || null,
         selected_location_lat: (typeof d.selected_location_lat === 'number') ? d.selected_location_lat : null,
         selected_location_lng: (typeof d.selected_location_lng === 'number') ? d.selected_location_lng : null,
+        selected_location_code: d.selected_location_code ?? null,
         start_weather: d.start_weather || null,
         end_weather: d.end_weather || null,
         start_tide: d.start_tide || null,
@@ -14591,8 +14634,8 @@
         `<div class="text-slate-300">Trip ID: <span class="text-slate-100">${reviewDraft.tripId.slice(0,8)}</span></div>
         <div class="flex items-center justify-between mt-1 mb-1">
           <div class="text-slate-300 text-sm">開始/終了日時</div>
-          <button id="btnUploadReviewEditTime" type="button" class="h-8 w-8 rounded-lg border border-slate-700 hover:bg-slate-800 inline-flex items-center justify-center" aria-label="日時を編集">
-            <img src="./assets/edit_icon.png" alt="編集" class="w-4 h-4 object-contain" />
+          <button id="btnUploadReviewEditTime" type="button" class="h-8 rounded-lg border border-slate-700 hover:bg-slate-800 inline-flex items-center justify-center icon-label-button" aria-label="日時を編集">
+            <span class="icon icon-edit icon-small" aria-hidden="true"></span><span>編集</span>
           </button>
         </div>
         <div class="text-slate-300">開始: <span id="uploadReviewStartText" class="text-slate-100">${formatDateTimeNoSeconds(reviewDraft.startedAt)}</span></div>
@@ -15297,23 +15340,6 @@
       }
     }
 
-    // ★追加: 代表位置を「釣果の最初の写真EXIF（lat/lng）」優先で決める
-    function pickRepresentativePositionFromCatches(catches) {
-      if (!Array.isArray(catches) || !catches.length) return null;
-
-      // 「最初に登録された釣果」を優先し、写真EXIFがない場合は次の釣果へ…
-      for (let i = 0; i < catches.length; i++) {
-        const c = catches[i];
-        // EXIFロジックで c.exif_lat / c.exif_lng が設定されている前提（「確立済」とのこと）
-        const lat = (typeof c.exif_lat === 'number') ? c.exif_lat : null;
-        const lng = (typeof c.exif_lng === 'number') ? c.exif_lng : null;
-        if (lat != null && lng != null && isFinite(lat) && isFinite(lng)) {
-          return { lat, lng, from: 'catch_exif', index: i };
-        }
-      }
-      return null;
-    }
-
     // ★追加: 終了ボタン押下時に、不足項目（開始/終了時刻・代表位置・開始時潮汐）を補完
     async function complementTripFromCatches(force = false) {
       if (!draft) return;
@@ -15372,23 +15398,16 @@
         }
       }
 
-      // 代表位置（EXIF）再評価（手動開始を尊重して上書きしない）
-      if (!draft.manualStarted && ( force || !(typeof draft.lat === 'number' && typeof draft.lng === 'number') )) {
-        const pick = pickRepresentativePositionFromCatches(cts);
-        if (pick && pick.lat != null && pick.lng != null) {
-          draft.lat = pick.lat;
-          draft.lng = pick.lng;
-          LOG.app("[Complement] decided position from EXIF", { lat: draft.lat, lng: draft.lng, index: pick.index });
-        } else {
-          LOG.app("[Complement] position not decided (no EXIF lat/lng in catches)");
-        }
-      }
+      const useSelectedPosition = draft.manualStarted && draft.selected_location_name && Number.isFinite(draft.selected_location_lat)
+        && Number.isFinite(draft.selected_location_lng);
+      const environmentLat = useSelectedPosition ? draft.selected_location_lat : draft.lat;
+      const environmentLng = useSelectedPosition ? draft.selected_location_lng : draft.lng;
 
       if ((force || !draft.start_tide) &&
-          typeof draft.lat === 'number' && typeof draft.lng === 'number' && draft.startedAt) {
+          typeof environmentLat === 'number' && typeof environmentLng === 'number' && draft.startedAt) {
         try {
-          LOG.app("[Complement] fetching start_tide...", { lat: draft.lat, lng: draft.lng, startedAt: draft.startedAt });
-          const tide = await fetchTideForStart(draft.lat, draft.lng, draft.startedAt);
+          LOG.app("[Complement] fetching start_tide...", { lat: environmentLat, lng: environmentLng, startedAt: draft.startedAt });
+          const tide = await fetchTideForStart(environmentLat, environmentLng, draft.startedAt);
           draft.start_tide = tide || null;
           if (tide?.chart && tide?.chartDateKey) {
             draft.tide_daily_cache = draft.tide_daily_cache || {};
@@ -15417,11 +15436,11 @@
       // ★追記（移動先）: 開始天気の補完を潮汐の直後に実行し、最初の save 前に確定させる
       // ★修正：開始日時が変更された場合も再取得
       if ((force || !draft.start_weather || startedAtChanged) &&
-          typeof draft.lat === 'number' && typeof draft.lng === 'number' &&
+          typeof environmentLat === 'number' && typeof environmentLng === 'number' &&
           draft.startedAt) {
         try {
-          LOG.app("[Complement] fetching start_weather...", { lat: draft.lat, lng: draft.lng, startedAt: draft.startedAt });
-          draft.start_weather = await fetchWeather(draft.lat, draft.lng, draft.startedAt);
+          LOG.app("[Complement] fetching start_weather...", { lat: environmentLat, lng: environmentLng, startedAt: draft.startedAt });
+          draft.start_weather = await fetchWeather(environmentLat, environmentLng, draft.startedAt);
           LOG.app("[Complement] decided start_weather", { ok: !!draft.start_weather });
         } catch (e) {
           console.warn("[Complement] start_weather fetch failed:", e?.message || e);
@@ -15437,24 +15456,23 @@
       
       if (!hasUserSelectedWaterTemp &&
           (force || !draft.start_water_temp || (startedAtChanged && draft.manualStarted)) &&
-          typeof draft.lat === 'number' && typeof draft.lng === 'number' &&
+          typeof environmentLat === 'number' && typeof environmentLng === 'number' &&
           draft.startedAt && draft.manualStarted) {
         try {
           LOG.app("[Complement] fetching water temp for manual entry", { 
-            lat: draft.lat, lng: draft.lng, startedAt: draft.startedAt 
+            lat: environmentLat, lng: environmentLng, startedAt: draft.startedAt 
           });
           
-          // 開始日が今日以外なら過去データから取得
-          let waterTemp = await getWaterTempForManualEntry(draft.lat, draft.lng, draft.startedAt, true);
-          
-          // 過去データが見つからない場合は現在の水温を取得
-          if (!waterTemp) {
-            const fallbackTargetDate = draft.startedAt || null;
-            waterTemp = await fetchTodayWaterTempByNearest(
-              draft.lat,
-              draft.lng,
-              fallbackTargetDate
-            );
+          let waterTemp;
+          if (useSelectedPosition) {
+            const result = await fetchSelectedTripWaterTemp(draft, draft.startedAt);
+            waterTemp = result.waterTemp;
+            draft.selected_location_code = result.point.code;
+          } else {
+            waterTemp = await getWaterTempForManualEntry(environmentLat, environmentLng, draft.startedAt, true);
+            if (!waterTemp) {
+              waterTemp = await fetchTodayWaterTempByNearest(environmentLat, environmentLng, draft.startedAt);
+            }
           }
           
           draft.start_water_temp = waterTemp;
@@ -15465,6 +15483,7 @@
         } catch (e) {
           console.warn("[Complement] start_water_temp fetch failed:", e?.message || e);
           LOG.app("[Complement] start_water_temp fetch failed", { error: e?.message || String(e) });
+          if (useSelectedPosition) showError('選択地点の水温を取得できません: ' + (e?.message || e));
         }
       } else if (hasUserSelectedWaterTemp) {
         LOG.app("[Complement] user-selected water temp preserved", {
@@ -15623,6 +15642,7 @@
     function openManualTripForm(arg){
       const opts = (arg && typeof arg === 'object' && !('target' in arg) && !('currentTarget' in arg)) ? arg : {};
       const { reuseDraft = false, focusEnd = false } = opts;
+      manualTripReusingDraft = reuseDraft;
       // ★追加: モーダル親の recordView を表示させる（親の hidden を外す）
       showView('record');
 
@@ -15866,38 +15886,67 @@
 
     // ★変更: 手動釣行の登録（写真・現在地の取得は行わず、モーダル入力だけで確定。登録時に不足補完を実行）
     async function submitManualTrip(){
-      // ★修正：CONFIG初期化完了を待機（API呼び出し前の必須処理）
-      await configInitPromise;
-      
-      let startedIso = null;
-      let endedIso = null;
-      let lat = null, lng = null;
+      if (btnSaveTrip.disabled) return;
+      btnSaveTrip.disabled = true;
+      try {
+        await configInitPromise;
 
-      // 1) モーダル入力のみ採用（未入力は未設定のまま）
-      const startValue = getDateTimeSelectorValue(inpTripStart);
-      const endValue = getDateTimeSelectorValue(inpTripEnd);
-      if (startValue) {
-        const parsed = parseDateTimeSelectorValue(startValue);
-        if (!parsed) {
-          alert('開始日時を正しく選択してください。');
+        let startedIso = null;
+        let endedIso = null;
+        const startValue = getDateTimeSelectorValue(inpTripStart);
+        const endValue = getDateTimeSelectorValue(inpTripEnd);
+        if (startValue) {
+          const parsed = parseDateTimeSelectorValue(startValue);
+          if (!parsed) {
+            alert('開始日時を正しく選択してください。');
+            return;
+          }
+          startedIso = toOffsetIsoLocal(parsed);
+        }
+        if (endValue) {
+          const parsed = parseDateTimeSelectorValue(endValue);
+          if (!parsed) {
+            alert('終了日時を正しく選択してください。');
+            return;
+          }
+          endedIso = toOffsetIsoLocal(parsed);
+        }
+
+        const hasLat = inpTripLat.value !== '';
+        const hasLng = inpTripLng.value !== '';
+        const lat = hasLat ? Number(inpTripLat.value) : null;
+        const lng = hasLng ? Number(inpTripLng.value) : null;
+        if (hasLat !== hasLng || (hasLat && (!Number.isFinite(lat) || lat < -90 || lat > 90
+            || !Number.isFinite(lng) || lng < -180 || lng > 180))) {
+          alert('緯度と経度を両方、有効な範囲で入力してください。');
           return;
         }
-        startedIso = toOffsetIsoLocal(parsed);
-      }
-      if (endValue) {
-        const parsed = parseDateTimeSelectorValue(endValue);
-        if (!parsed) {
-          alert('終了日時を正しく選択してください。');
+
+        const trip = { tripId: draft.tripId, startedIso, endedIso, lat, lng };
+        const mapSelection = selectedManualTripLocation?.tripId === draft.tripId
+          && selectedManualTripLocation.lat === lat && selectedManualTripLocation.lng === lng
+          ? selectedManualTripLocation : null;
+        const unchangedDraftPosition = manualTripReusingDraft && lat === draft.lat && lng === draft.lng;
+        if (hasLat && !mapSelection && !unchangedDraftPosition) {
+          pendingManualTripSelection = trip;
+          selectedLocationCandidate = null;
+          currentLocationCandidates = [];
+          const waitingConfirm = await showLocationSelectionModal(lat, lng);
+          if (!waitingConfirm) {
+            pendingManualTripSelection = null;
+            selectedLocationCandidate = null;
+          }
           return;
         }
-        endedIso = toOffsetIsoLocal(parsed);
+
+        await completeManualTrip(trip, mapSelection);
+      } finally {
+        btnSaveTrip.disabled = false;
       }
-      if (inpTripLat && inpTripLat.value)     lat = Number(inpTripLat.value);
-      if (inpTripLng && inpTripLng.value)     lng = Number(inpTripLng.value);
+    }
 
-      // 2) ★修正: 入力がないなら startedIso は null のまま（自動補完なし）
-
-      // 3) draft に反映（位置は入力が両方あるときのみ採用）
+    async function completeManualTrip(trip, candidate = null, candidates = null) {
+      const { startedIso, endedIso, lat, lng } = trip;
       draft.status        = 'active';
       draft.startedAt     = startedIso;  // ★修正: null の場合は null のまま
       draft.manualStarted = true; // ★追加：手動開始フラグを明示的にON
@@ -15907,20 +15956,38 @@
       if (typeof lat === 'number' && typeof lng === 'number' && isFinite(lat) && isFinite(lng)) {
         draft.lat = lat;
         draft.lng = lng;
+        if (candidate) {
+          if (candidates) {
+            setTripLocationCandidate(candidate, candidates);
+          } else {
+            if (draft.selected_location_lat !== candidate.lat || draft.selected_location_lng !== candidate.lng) {
+              draft.start_location_candidates = [];
+            }
+            draft.selected_location_name = candidate.name;
+            draft.selected_location_lat = candidate.lat;
+            draft.selected_location_lng = candidate.lng;
+            draft.selected_location_code = candidate.code ?? null;
+          }
+        }
       } else {
         LOG.app("[TripManual] position not provided; skip weather/tide/water completion at this time");
       }
 
+      const useSelectedPosition = draft.selected_location_name && Number.isFinite(draft.selected_location_lat)
+        && Number.isFinite(draft.selected_location_lng);
+      const environmentLat = useSelectedPosition ? draft.selected_location_lat : draft.lat;
+      const environmentLng = useSelectedPosition ? draft.selected_location_lng : draft.lng;
+
       // 4) 未入力情報の補完（この登録ボタン押下時に実行）
       try{
-        if (typeof draft.lat === 'number' && typeof draft.lng === 'number'){
+        if (typeof environmentLat === 'number' && typeof environmentLng === 'number'){
           // 天気
-          try { draft.start_weather = await fetchWeather(draft.lat, draft.lng); }
+          try { draft.start_weather = await fetchWeather(environmentLat, environmentLng); }
           catch(e){ console.warn("[Weather] manualTrip fetch failed:", e?.message||e); }
 
           // 潮（開始時）
           try{
-            const tide = await fetchTideForStart(draft.lat, draft.lng, draft.startedAt);
+            const tide = await fetchTideForStart(environmentLat, environmentLng, draft.startedAt);
             draft.start_tide = tide || null;
             if (tide?.chart && tide?.chartDateKey){
               draft.tide_daily_cache = draft.tide_daily_cache || {};
@@ -15935,36 +16002,36 @@
             if (DEBUG_WATER) LOG.wt("manualTrip: fetch water temp", { lat: draft.lat, lng: draft.lng, startedAt: draft.startedAt });
             
             let waterTemp = null;
-            
-            // ★修正：手動追加かつ開始日が今日以外なら過去データから取得を試みる
-            if (draft.manualStarted && draft.startedAt) {
-              waterTemp = await getWaterTempForManualEntry(draft.lat, draft.lng, draft.startedAt, true);
-            }
-            
-            // 過去データが見つからない、または開始日が今日の場合は現在の水温を取得
-            if (!waterTemp) {
-              const fallbackTargetDate = draft.startedAt || null;
-              waterTemp = await fetchTodayWaterTempByNearest(
-                draft.lat,
-                draft.lng,
-                fallbackTargetDate
-              );
+            if (useSelectedPosition) {
+              const result = await fetchSelectedTripWaterTemp(draft, draft.startedAt);
+              waterTemp = result.waterTemp;
+              draft.selected_location_code = result.point.code;
+            } else {
+              if (draft.manualStarted && draft.startedAt) {
+                waterTemp = await getWaterTempForManualEntry(environmentLat, environmentLng, draft.startedAt, true);
+              }
+              if (!waterTemp) {
+                waterTemp = await fetchTodayWaterTempByNearest(environmentLat, environmentLng, draft.startedAt || null);
+              }
             }
             
             draft.start_water_temp = waterTemp;
             if (DEBUG_WATER) LOG.wt("manualTrip: water temp result", draft.start_water_temp);
-          }catch(e){ console.warn("[WaterTemp] manualTrip failed:", e?.message||e); }
+          }catch(e){
+            console.warn("[WaterTemp] manualTrip failed:", e?.message||e);
+            if (useSelectedPosition) showError('選択地点の水温を取得できません: ' + (e?.message || e));
+          }
         }
       }catch(e){
         console.warn("[TripManual] unexpected:", e?.message||e);
       }
 
       // ★追加：手動フローでも潮流画像リージョン判定を実行
-      if (typeof draft.lat === 'number' && typeof draft.lng === 'number' && isFinite(draft.lat) && isFinite(draft.lng)) {
+      if (typeof environmentLat === 'number' && typeof environmentLng === 'number' && isFinite(environmentLat) && isFinite(environmentLng)) {
         try {
           const matchedRegion = detectTideImageRegion({
-            lat: draft.lat,
-            lng: draft.lng
+            lat: environmentLat,
+            lng: environmentLng
           });
           draft.shouldFetchTideImages = !!matchedRegion;
           draft.tideImageRegionId = matchedRegion?.region?.id || null;
@@ -16081,6 +16148,30 @@
         if (!selectedLocationCandidate) {
           console.warn('[LocationModal] ⚠️ No candidate selected when confirm clicked');
           alert('位置を選択してください');
+          return;
+        }
+
+        if (pendingManualTripSelection) {
+          const trip = pendingManualTripSelection;
+          const candidate = selectedLocationCandidate;
+          const candidates = currentLocationCandidates;
+          if (trip.tripId !== draft.tripId) {
+            alert('釣行データが変更されました。もう一度地点を選択してください。');
+            closeLocationSelectionModal();
+            return;
+          }
+          closeLocationSelectionModal();
+          btnConfirmLocation.disabled = true;
+          showUploadingOverlay('海況情報を取得中...');
+          try {
+            await completeManualTrip(trip, candidate, candidates);
+          } catch (error) {
+            console.error('[TripManual] registration failed:', error);
+            showError('手動釣行の登録に失敗しました: ' + (error?.message || error));
+          } finally {
+            btnConfirmLocation.disabled = false;
+            hideUploadingOverlay();
+          }
           return;
         }
 
@@ -16745,8 +16836,8 @@
       if (btnToggleLureMasterEdit) {
         btnToggleLureMasterEdit.setAttribute('aria-label', lureMasterEditMode ? '編集モード終了' : '編集モード開始');
         btnToggleLureMasterEdit.className = lureMasterEditMode
-          ? 'h-8 w-8 rounded-lg border border-emerald-600 bg-emerald-900/30 text-emerald-300 hover:bg-emerald-900/50 inline-flex items-center justify-center'
-          : 'h-8 w-8 rounded-lg border border-slate-700 hover:bg-slate-800 inline-flex items-center justify-center';
+          ? 'h-8 rounded-lg border border-emerald-600 bg-emerald-900/30 text-emerald-300 hover:bg-emerald-900/50 inline-flex items-center justify-center icon-label-button'
+          : 'h-8 rounded-lg border border-slate-700 hover:bg-slate-800 inline-flex items-center justify-center icon-label-button';
       }
       if (btnAddLureMaster) {
         btnAddLureMaster.classList.toggle('opacity-50', !lureMasterEditMode);
@@ -17197,11 +17288,15 @@
 
     function updateEditTripLocationDisplay() {
       if (!editTripLocationName || !editTripLatLngText) return;
-      const locName = draft.selected_location_name || draft.start_tide?.harbor?.hn || null;
+      const locName = draft.selected_location_name || null;
       editTripLocationName.textContent = locName || '未設定';
 
-      if (typeof draft.lat === 'number' && typeof draft.lng === 'number') {
-        editTripLatLngText.textContent = `${draft.lat.toFixed(5)}, ${draft.lng.toFixed(5)}`;
+      const hasSelectedPosition = draft.selected_location_name && Number.isFinite(draft.selected_location_lat)
+        && Number.isFinite(draft.selected_location_lng);
+      const lat = hasSelectedPosition ? draft.selected_location_lat : draft.lat;
+      const lng = hasSelectedPosition ? draft.selected_location_lng : draft.lng;
+      if (typeof lat === 'number' && typeof lng === 'number') {
+        editTripLatLngText.textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
       } else {
         editTripLatLngText.textContent = '未設定';
       }
@@ -17483,17 +17578,21 @@
         const centerLat = (typeof draft.lat === 'number') ? draft.lat : 34.6165;
         const centerLng = (typeof draft.lng === 'number') ? draft.lng : 135.0224;
 
-        await openMapModalForManualTrip(centerLat, centerLng, (port) => {
-          if (!port) return;
-          const lat = Number(port.lat);
-          const lng = Number(port.lon);
+        await openMapModalForManualTrip(centerLat, centerLng, (point) => {
+          if (!point) return;
+          const lat = Number(point.lat);
+          const lng = Number(point.lon);
           if (!isFinite(lat) || !isFinite(lng)) return;
 
+          if (draft.selected_location_lat !== lat || draft.selected_location_lng !== lng) {
+            draft.start_location_candidates = [];
+          }
           draft.lat = lat;
           draft.lng = lng;
-          draft.selected_location_name = port.hn || port.pn || draft.selected_location_name || '未設定';
+          draft.selected_location_name = point.name || String(point.code);
           draft.selected_location_lat = lat;
           draft.selected_location_lng = lng;
+          draft.selected_location_code = point.code ?? null;
 
           if (editTripLat) editTripLat.value = String(lat);
           if (editTripLng) editTripLng.value = String(lng);
@@ -17658,9 +17757,9 @@
         };
 
         const btnDelete = document.createElement('button');
-        btnDelete.className = 'ml-2 inline-flex items-center justify-center w-8 h-8 rounded bg-red-900 hover:bg-red-800';
+        btnDelete.className = 'ml-2 inline-flex items-center justify-center h-8 rounded bg-red-900 hover:bg-red-800 icon-label-button';
         btnDelete.setAttribute('aria-label', '削除');
-        btnDelete.innerHTML = '<img src="./assets/Delete_icon.png" alt="削除" class="w-4 h-4 object-contain" />';
+        btnDelete.innerHTML = '<span class="icon icon-delete icon-small" aria-hidden="true"></span><span>削除</span>';
         btnDelete.onclick = () => {
           if (confirm('この釣果を削除しますか？')) {
             draft.catches.splice(idx, 1);
@@ -17793,6 +17892,78 @@
       };
     }
 
+    async function refetchTripAndCatchTides(lat, lng, startedAt, catches) {
+      const startTide = await fetchTideForStart(lat, lng, startedAt);
+      const startKey = dateKeyFromIso(startedAt);
+      const alternateKey = (key) => key.split('-').map(Number).join('-');
+      if (!startTide?.harbor || !startTide.chart ||
+          ![startKey, alternateKey(startKey)].includes(startTide.chartDateKey)) {
+        throw new Error('釣行開始日の潮汐データを取得できませんでした');
+      }
+
+      const dailyCache = {};
+      const startPack = {
+        harbor: startTide.harbor,
+        chart: startTide.chart,
+        chartAll: startTide.chartAll || null,
+        chartDateKey: startTide.chartDateKey
+      };
+      dailyCache[startKey] = startPack;
+      const updatedCatches = [];
+
+      for (let i = 0; i < catches.length; i++) {
+        const catchRecord = catches[i];
+        if (!catchRecord?.timestamp || !Number.isFinite(new Date(catchRecord.timestamp).getTime())) {
+          throw new Error(`釣果${i + 1}件目の日時が未設定または不正です`);
+        }
+        const key = dateKeyFromIso(catchRecord.timestamp);
+        let pack = dailyCache[key];
+        if (!pack) {
+          const chartKey = [key, alternateKey(key)].find(k => startTide.chartAll?.[k]);
+          if (chartKey) {
+            pack = {
+              harbor: startTide.harbor,
+              chart: startTide.chartAll[chartKey],
+              chartAll: startTide.chartAll,
+              chartDateKey: chartKey
+            };
+          } else {
+            const dayTide = await fetchTideForStart(lat, lng, catchRecord.timestamp);
+            if (!dayTide?.harbor || !dayTide.chart ||
+                ![key, alternateKey(key)].includes(dayTide.chartDateKey) ||
+                String(dayTide.harbor.pc) !== String(startTide.harbor.pc) ||
+                String(dayTide.harbor.hc) !== String(startTide.harbor.hc)) {
+              throw new Error(`釣果${i + 1}件目の潮汐データを取得できませんでした`);
+            }
+            pack = {
+              harbor: dayTide.harbor,
+              chart: dayTide.chart,
+              chartAll: dayTide.chartAll || null,
+              chartDateKey: dayTide.chartDateKey
+            };
+          }
+          dailyCache[key] = pack;
+        }
+
+        const info = tideInfoFromChart(pack.chart, catchRecord.timestamp, pack.chartAll, pack.chartDateKey);
+        if (!Number.isFinite(info.level_cm)) {
+          throw new Error(`釣果${i + 1}件目の潮位を計算できませんでした`);
+        }
+        const hl = summarizeHighLowTimesFromChart(pack.chart);
+        updatedCatches.push({
+          ...catchRecord,
+          tide_level_cm: info.level_cm,
+          tide_trend: info.trend_text,
+          tide_name: pack.chart?.moon?.title || '',
+          tide_harbor_name: pack.harbor.hn || '',
+          tide_high_times: hl.high || '',
+          tide_low_times: hl.low || ''
+        });
+      }
+
+      return { startTide, catches: updatedCatches, dailyCache };
+    }
+
     // ★追加：データ再取得ボタンのハンドラ
     if (btnRefetchCompData) {
       btnRefetchCompData.onclick = async () => {
@@ -17896,33 +18067,29 @@
             draft.weather_timeline = [];
           }
           
-          // 潮汐を再取得（重要：新しい潮汐データで上書き）
+          let tideError = null;
           try {
-            const tide = await fetchTideForStart(lat, lng, startedAt);
-            draft.start_tide = tide || null;
-            console.log('[btnRefetchCompData] Tide refetched:', tide);
-            
-            // 潮汐キャッシュも更新
-            if (tide?.chart && tide?.chartDateKey) {
-              draft.tide_daily_cache = draft.tide_daily_cache || {};
-              draft.tide_daily_cache[tide.chartDateKey] = {
-                harbor: tide.harbor || null,
-                chart: tide.chart
-              };
-              console.log('[btnRefetchCompData] Tide cache updated');
-            }
+            const result = await refetchTripAndCatchTides(lat, lng, startedAt, draft.catches || []);
+            draft.start_tide = result.startTide;
+            draft.catches = result.catches;
+            draft.tide_daily_cache = result.dailyCache;
           } catch (tideErr) {
             console.error('[btnRefetchCompData] Tide fetch error:', tideErr);
-            draft.start_tide = null;
+            tideError = tideErr;
           }
           
           // draft を保存
-          saveDraft(draft);
+          await saveDraft(draft);
+          if (!tideError) renderEditCatchList();
           
           // UI を更新（editTripWeather, editTripTide を更新）
           updateEditModalCompData();
           
-          alert('データを再取得しました');
+          if (tideError) {
+            alert('潮汐の再取得に失敗したため、釣行と釣果の潮汐は更新していません: ' + (tideError?.message || tideError));
+          } else {
+            alert(`データを再取得しました（潮汐の釣果反映: ${draft.catches.length}件）`);
+          }
         } catch (e) {
           console.error('[btnRefetchCompData] error:', e);
           alert('再取得に失敗しました: ' + (e?.message || e));
@@ -17940,13 +18107,6 @@
       btnRefetchWaterTemp.onclick = async () => {
         // ★修正：CONFIG初期化完了を待機（API呼び出し前の必須処理）
         await configInitPromise;
-        const isEmptyValue = (v) => v === null || v === undefined || v === '';
-        const toFiniteWaterTempOrNull = (v) => {
-          if (isEmptyValue(v)) return null;
-          const n = Number(v);
-          return Number.isFinite(n) ? n : null;
-        };
-        
         console.log('[btnRefetchWaterTemp] clicked');
         
         // 開始日時がない場合は既存釣果の最古時刻を補助的に利用
@@ -17963,35 +18123,6 @@
         }
         
         console.log('[btnRefetchWaterTemp] Using draft.startedAt:', targetDate);
-        
-        let lat = parseFloat(editTripLat.value);
-        let lng = parseFloat(editTripLng.value);
-        
-        if (!isFinite(lat) || !isFinite(lng)) {
-          // 入力がなければ draft から取得
-          lat = parseFloat(draft.lat);
-          lng = parseFloat(draft.lng);
-        }
-        
-        if (!isFinite(lat) || !isFinite(lng)) {
-          alert('位置情報が設定されていません');
-          return;
-        }
-        
-        // 補完用に代表位置も更新
-        draft.lat = lat;
-        draft.lng = lng;
-
-        // ★追加：位置情報と最寄り地点をログ出力
-        console.log('[btnRefetchWaterTemp] Position:', { lat, lng });
-        const nearestForDebug = await findNearestWaterTempPoint(lat, lng, 30);
-        console.log('[btnRefetchWaterTemp] Nearest point (for debug):', { 
-          code: nearestForDebug?.code, 
-          name: nearestForDebug?.name,
-          dist_km: nearestForDebug?.dist?.toFixed?.(2)
-        });
-        
-        console.log('[btnRefetchWaterTemp] refetching with:', { lat, lng, targetDate });
         
         try {
           const startWaterTempSnapshot = draft.start_water_temp
@@ -18012,20 +18143,11 @@
           btnRefetchWaterTemp.disabled = true;
           btnRefetchWaterTemp.style.opacity = '0.5';
           
-          // 開始時水温を更新（取得できない場合は nearest API をフォールバック）
-          let waterTemp = await getWaterTempForManualEntry(lat, lng, targetDate, true);
-          if (toFiniteWaterTempOrNull(waterTemp?.temperature_c) === null) {
-            waterTemp = await fetchTodayWaterTempByNearest(lat, lng, targetDate);
-          }
-          if (toFiniteWaterTempOrNull(waterTemp?.temperature_c) === null) {
-            draft.start_water_temp = startWaterTempSnapshot;
-            draft.catches = catchesSnapshot;
-            throw new Error('釣行水温を取得できませんでした');
-          }
+          const { point, waterTemp } = await fetchSelectedTripWaterTemp(draft, targetDate);
           draft.start_water_temp = {
             temperature_c: waterTemp.temperature_c,
-            point_name: waterTemp.point_name ?? startWaterTempSnapshot?.point_name ?? null,
-            point_code: waterTemp.point_code ?? startWaterTempSnapshot?.point_code ?? null,
+            point_name: waterTemp.point_name ?? point.name,
+            point_code: waterTemp.point_code ?? point.code,
             date: waterTemp.date ?? targetDate
           };
           console.log('[btnRefetchWaterTemp] Water temp refetched:', waterTemp);
@@ -18063,6 +18185,7 @@
             complemented = 0;
             throw new Error('釣果データ検証に失敗したため反映を中止しました');
           }
+          draft.selected_location_code = point.code;
           
           // draft を保存
           await saveDraft(draft);
@@ -18549,9 +18672,9 @@
 
               // ★追加：編集ボタン
               const btnEditTemp = document.createElement('button');
-              btnEditTemp.className = 'ml-2 inline-flex items-center justify-center w-8 h-8 rounded bg-blue-900 hover:bg-blue-800';
+              btnEditTemp.className = 'ml-2 inline-flex items-center justify-center h-8 rounded bg-blue-900 hover:bg-blue-800 icon-label-button';
               btnEditTemp.setAttribute('aria-label', '編集');
-              btnEditTemp.innerHTML = '<img src="./assets/edit_icon.png" alt="編集" class="w-4 h-4 object-contain" />';
+              btnEditTemp.innerHTML = '<span class="icon icon-edit icon-small" aria-hidden="true"></span><span>編集</span>';
               btnEditTemp.onclick = async (e) => {
                 e.stopPropagation();
                 console.log('[EditButton] Edit button clicked!');
@@ -18696,9 +18819,9 @@
               };
 
               const btnDeleteTemp = document.createElement('button');
-              btnDeleteTemp.className = 'ml-2 inline-flex items-center justify-center w-8 h-8 rounded bg-red-900 hover:bg-red-800';
+              btnDeleteTemp.className = 'ml-2 inline-flex items-center justify-center h-8 rounded bg-red-900 hover:bg-red-800 icon-label-button';
               btnDeleteTemp.setAttribute('aria-label', '削除');
-              btnDeleteTemp.innerHTML = '<img src="./assets/Delete_icon.png" alt="削除" class="w-4 h-4 object-contain" />';
+              btnDeleteTemp.innerHTML = '<span class="icon icon-delete icon-small" aria-hidden="true"></span><span>削除</span>';
               btnDeleteTemp.onclick = (e) => {
                 e.stopPropagation();
                 if (confirm('この釣果を削除しますか？')) {
@@ -19113,11 +19236,6 @@
       if (formLng !== undefined) {
         draft.lng = formLng;
       }
-      if (typeof draft.lat === 'number' && typeof draft.lng === 'number') {
-        draft.selected_location_lat = draft.lat;
-        draft.selected_location_lng = draft.lng;
-      }
-      
       // ★修正：メモをフォーム値で更新
       if (editTripMemo) {
         draft.memo = String(editTripMemo.value || '').trim() || null;
@@ -19426,12 +19544,12 @@
   <!-- ★追加：エラー・通知表示エリア -->
   <div id="notificationArea" class="fixed top-4 right-4 z-50 max-w-sm space-y-2"></div>
 
-  <!-- ★追加：港選択モーダルマップ -->
+  <!-- 地点選択モーダルマップ -->
   <div id="mapModalOverlay" class="hidden fixed inset-0 bg-black/50 z-40"></div>
   <div id="mapModal" class="hidden fixed inset-4 bg-slate-900 border border-slate-800 rounded-lg z-50 flex flex-col overflow-hidden" onclick="event.stopPropagation()">
     <!-- ヘッダー -->
     <div class="flex items-center justify-between p-4 border-b border-slate-800 bg-slate-950">
-      <h2 class="text-lg font-semibold text-slate-100">📍 港を選択</h2>
+      <h2 class="text-lg font-semibold text-slate-100">📍 水温地点を選択</h2>
       <button onclick="closeMapModal()" data-role="modal-close">×</button>
     </div>
 
