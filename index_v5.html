@@ -2354,37 +2354,21 @@
       }
 
       async setItem(key, value) {
-        let lsSuccess = false;
-        
-        // localStorage に保存を試みる（但し、エラーなら無視）
+        if (this.db) {
+          await new Promise((resolve, reject) => {
+            const tx = this.db.transaction('config', 'readwrite');
+            tx.objectStore('config').put({ key, value });
+            tx.oncomplete = () => resolve();
+            tx.onabort = tx.onerror = () => reject(tx.error || new Error('IndexedDB save failed'));
+          });
+        }
         try {
           localStorage.setItem(key, value);
-          lsSuccess = true;
         } catch (e) {
-          console.warn('[ConfigStorage] localStorage unavailable (skipping):', e.message);
-          // localStorage が利用不可でも処理を続行
+          if (!this.db) throw e;
+          console.warn('[ConfigStorage] localStorage unavailable:', e.message);
         }
-
-        // メモリストレージに常に保存
         this.memStorage.setItem(key, value);
-
-        // IndexedDB にも保存（利用可能な場合）
-        if (this.db) {
-          return new Promise((resolve) => {
-            const tx = this.db.transaction('config', 'readwrite');
-            const req = tx.objectStore('config').put({ key, value });
-            req.onsuccess = () => {
-              resolve();
-            };
-            req.onerror = () => {
-              console.warn('[ConfigStorage] IndexedDB save failed');
-              resolve();
-            };
-          });
-        } else {
-          // IndexedDB が利用不可の場合も Promise で返す
-          return Promise.resolve();
-        }
       }
 
       async removeItem(key) {
@@ -2845,6 +2829,21 @@
       group.querySelector('[data-part="trigger"]').disabled = readOnly;
     }
 
+    function getDateTimeSelectionLimit(group) {
+      const pairs = {
+        editTripStarted: ['editTripEnded', 'max'],
+        editTripEnded: ['editTripStarted', 'min'],
+        inpTripStart: ['inpTripEnd', 'max'],
+        inpTripEnd: ['inpTripStart', 'min'],
+        uploadReviewStartInput: ['uploadReviewEndInput', 'max'],
+        uploadReviewEndInput: ['uploadReviewStartInput', 'min']
+      };
+      const pair = pairs[group?.id];
+      const other = pair && document.getElementById(pair[0]);
+      const date = other && parseDateTimeSelectorValue(getDateTimeSelectorValue(other));
+      return date ? { date, direction: pair[1] } : null;
+    }
+
     let dateTimePicker = null;
 
     function openDateTimePicker(group){
@@ -2919,7 +2918,28 @@
 
       function updateWheel(wheel){
         const options = wheel.querySelectorAll('[role="option"]');
-        const index = Math.max(0, Math.min(options.length - 1, Math.round(wheel.scrollTop / 40)));
+        let index = Math.max(0, Math.min(options.length - 1, Math.round(wheel.scrollTop / 40)));
+        const limit = getDateTimeSelectionLimit(group);
+        const limitDate = limit ? toLocalInputValue(limit.date).slice(0, 10) : '';
+        const sameDay = selectedDate && selectedDate === limitDate;
+        const isHour = wheel === hourWheel;
+        const selectedHour = Math.round(hourWheel.scrollTop / 40);
+        options.forEach((option, value) => {
+          let allowed = true;
+          if (sameDay) {
+            const hour = isHour ? value : selectedHour;
+            const minute = isHour ? (limit.direction === 'min' ? 59 : 0) : value;
+            const candidate = hour * 60 + minute;
+            const boundary = limit.date.getHours() * 60 + limit.date.getMinutes();
+            allowed = limit.direction === 'min' ? candidate >= boundary : candidate <= boundary;
+          }
+          option.disabled = !allowed;
+        });
+        if (options[index]?.disabled) {
+          const valid = Array.from(options).map((option, i) => option.disabled ? -1 : i).filter(i => i >= 0);
+          index = valid.reduce((best, i) => Math.abs(i - index) < Math.abs(best - index) ? i : best, valid[0]);
+          wheel.scrollTop = index * 40;
+        }
         const previousIndex = Number(wheel.dataset.activeIndex);
         if (wheel.dataset.activeIndex === undefined || previousIndex !== index) {
           if (options[previousIndex]) {
@@ -2933,6 +2953,7 @@
           wheel.setAttribute('aria-activedescendant', options[index].id);
           wheel.dataset.activeIndex = String(index);
         }
+        if (isHour && minuteWheel.children.length) updateWheel(minuteWheel);
         return options[index].dataset.value;
       }
 
@@ -2952,7 +2973,7 @@
           option.setAttribute('aria-selected', 'false');
           option.tabIndex = -1;
           option.dataset.value = pad(i);
-          option.className = 'block w-full text-center text-slate-400';
+          option.className = 'block w-full text-center text-slate-400 disabled:opacity-30';
           option.textContent = pad(i);
           option.addEventListener('click', () => setWheelIndex(wheel, i));
           wheel.appendChild(option);
@@ -3023,13 +3044,17 @@
           button.textContent = String(day);
           button.setAttribute('aria-label', `${year}年${month + 1}月${day}日`);
           button.setAttribute('aria-pressed', String(value === selectedDate));
-          button.disabled = viewMonth < minMonth || viewMonth > maxMonth;
+          const limit = getDateTimeSelectionLimit(group);
+          const limitDate = limit ? toLocalInputValue(limit.date).slice(0, 10) : '';
+          button.disabled = viewMonth < minMonth || viewMonth > maxMonth
+            || !!(limit && (limit.direction === 'min' ? value < limitDate : value > limitDate));
           button.className = 'h-10 rounded-lg text-sm disabled:opacity-40 ' +
             (value === selectedDate ? 'bg-sky-600 text-white font-semibold' : 'hover:bg-slate-700');
           button.addEventListener('click', () => {
             selectedDate = value;
             error.classList.add('hidden');
             renderCalendar();
+            updateWheel(hourWheel);
             calendar.querySelector('[aria-pressed="true"]').focus();
           });
           calendar.appendChild(button);
@@ -3068,6 +3093,13 @@
         const valid = timeOnly ? /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) : !!parseDateTimeSelectorValue(value);
         if (!valid) {
           error.textContent = timeOnly ? '時刻を正しく選択してください。' : '日付と時刻を正しく選択してください。';
+          error.classList.remove('hidden');
+          return;
+        }
+        const limit = getDateTimeSelectionLimit(group);
+        const selected = timeOnly ? null : parseDateTimeSelectorValue(value);
+        if (limit && selected && (limit.direction === 'min' ? selected < limit.date : selected > limit.date)) {
+          error.textContent = '開始日時と終了日時の前後関係を確認してください。';
           error.classList.remove('hidden');
           return;
         }
@@ -3260,7 +3292,8 @@
 
       const targetJstDateKey = toJstDateKey(resolvedTargetDate);
       const todayJstDateKey = toJstDateKey(new Date());
-      const isHistorical = !!(targetJstDateKey && todayJstDateKey && targetJstDateKey < todayJstDateKey);
+      if (targetDate !== null && !targetJstDateKey) throw new Error('天気の取得日時が不正です');
+      const isHistorical = targetDate !== null;
 
       const requestWeather = async (historicalMode) => {
         const requestBody = {
@@ -3332,15 +3365,7 @@
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort("timeout"), timeoutMs);
       try {
-        try {
-          return await requestWeather(isHistorical);
-        } catch (firstErr) {
-          if (isHistorical) {
-            console.warn('[fetchWeather] Historical request failed; retrying current weather', firstErr?.message || firstErr);
-            return await requestWeather(false);
-          }
-          throw firstErr;
-        }
+        return await requestWeather(isHistorical);
       } catch (err) {
         const msg = `天気取得失敗: エラーが発生しました`;
         showError(msg);
@@ -3432,8 +3457,7 @@
       });
 
       if (!startedAtIso || !endedAtIso) {
-        console.warn('[WeatherTimeline] ❌ Missing startedAt or endedAt');
-        return [];
+        throw new Error('天気の経過記録に必要な日時がありません');
       }
 
       try {
@@ -3441,8 +3465,7 @@
         const endDate = new Date(endedAtIso);
 
         if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-          console.warn('[WeatherTimeline] ❌ Invalid date format');
-          return [];
+          throw new Error('天気の経過記録の日時が不正です');
         }
 
         // 開始時刻を 10分単位(0/10/20/30/40/50)へ切り捨て
@@ -3497,11 +3520,7 @@
             successCount++;
           } catch (err) {
             console.warn(`[WeatherTimeline] ⚠️ [${i + 1}/${timestamps.length}] error:`, err?.message);
-            timeline.push({
-              timestamp: tsIso,
-              data: null
-            });
-            errorCount++;
+            throw err;
           }
 
           // API呼び出し間隔を調整（オプション）
@@ -3518,7 +3537,7 @@
         return timeline;
       } catch (err) {
         console.error('[WeatherTimeline] ❌ Fatal error:', err);
-        return [];
+        throw err;
       }
     }
 
@@ -4314,8 +4333,28 @@
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         if (!json.ok) throw new Error(json.error || 'Unknown error');
+        if (!Array.isArray(json.data)) throw new Error('シートの応答形式が不正です');
+        if (options.limit) {
+          const meta = json.meta;
+          const total = Number(meta?.total);
+          const offset = Number(options.offset || 0);
+          const count = Math.min(Number(options.limit), Math.max(0, total - offset));
+          const hasMore = offset + count < total;
+          if (!Number.isInteger(total) || total < 0 || typeof meta?.hasMore !== 'boolean'
+              || meta.hasMore !== hasMore || (hasMore && Number(meta.nextOffset) !== offset + count)
+              || (total > 0 && (!Array.isArray(json.data[0]) || !json.data[0].length))
+              || json.data.length !== (json.data.length === 0 && total === 0 ? 0 : count + 1)
+              || json.data.some(row => !Array.isArray(row))) {
+            throw new Error('一覧データを予定件数取得できませんでした');
+          }
+        } else if (json.meta && (json.data.some(row => !Array.isArray(row))
+            || !Number.isInteger(Number(json.meta.total))
+            || Number(json.meta.total) < 0
+            || json.data.length !== (json.data.length === 0 && Number(json.meta.total) === 0 ? 0 : Number(json.meta.total) + 1))) {
+          throw new Error('シートデータを全件取得できませんでした');
+        }
         return {
-          data: json.data || [],
+          data: json.data,
           meta: json.meta || null
         }; // { data:[[header...],[row...]], meta:{total,hasMore,nextOffset} }
       } catch (err) {
@@ -4330,11 +4369,12 @@
       await configInitPromise;
 
       const workerBase = (CONFIG.API.FISHING_TRIP_API_WORKER || '').replace(/\/$/, '');
-      if (!workerBase) return null;
+      if (!workerBase) throw new Error('釣行詳細の取得先が設定されていません');
 
       const url = `${workerBase}/api/tripRaw?tripId=${encodeURIComponent(String(tripId))}`;
       const res = await fetch(url, {
         method: 'GET',
+        cache: 'no-store',
         headers: {
           'X-Auth-Token': CONFIG.API.WORKERS_AUTH_TOKEN || ''
         }
@@ -4347,8 +4387,10 @@
       }
 
       const data = await res.json();
-      if (!data?.ok) return null;
-      return data.data || null;
+      if (!data?.ok || !data.data || typeof data.data !== 'object') {
+        throw new Error('釣行詳細の応答形式が不正です');
+      }
+      return data.data;
     }
 
     function parseTripRawJsonCell(rawJsonCell) {
@@ -4360,7 +4402,7 @@
       }
     }
 
-    async function loadTripRawWithFallback(tripId, rawJsonCell = null) {
+    async function loadTripRawWithFallback(tripId, rawJsonCell = null, options = {}) {
       if (!tripId) {
         return parseTripRawJsonCell(rawJsonCell);
       }
@@ -4374,6 +4416,7 @@
       try {
         raw = await loadTripRawFromExternal(tripId);
       } catch (e) {
+        if (options.strict) throw e;
         console.warn('[TripRaw] external load failed, fallback to sheet raw_json:', e?.message || e);
       }
 
@@ -4381,7 +4424,7 @@
         raw = parseTripRawJsonCell(rawJsonCell);
       }
 
-      tripRawMemoryCache.set(cacheKey, raw || null);
+      if (raw) tripRawMemoryCache.set(cacheKey, raw);
       return raw || null;
     }
 
@@ -4438,6 +4481,11 @@
 
       const migratedTripIds = [];
       for (const item of candidates) {
+        if (await loadTripRawFromExternal(item.tripId)) {
+          throw new Error(`移行先に既存データがあるため中止しました: ${item.tripId}`);
+        }
+      }
+      for (const item of candidates) {
         let payload = null;
         try {
           payload = JSON.parse(item.rawStr);
@@ -4450,7 +4498,7 @@
             'Content-Type': 'application/json',
             'X-Auth-Token': CONFIG.API.WORKERS_AUTH_TOKEN || ''
           },
-          body: JSON.stringify({ tripId: item.tripId, data: payload })
+          body: JSON.stringify({ tripId: item.tripId, data: payload, ifAbsent: true })
         });
         const txt = await res.text();
         if (!res.ok) {
@@ -5895,40 +5943,62 @@
     const STORE_NAME = 'draftTrips';
     const UPLOAD_QUEUE_STORE = 'uploadQueue';
     const GPS_LOG_STORE = 'gpsLog';
+    const CATCH_RECOVERY_STORE = 'catchFormRecovery';
     let db = null;
+    let dbOpenPromise = null;
 
     function initIndexedDB() {
-      return new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, 3); // バージョン 3：gpsLog ストア追加
+      if (db) return Promise.resolve(db);
+      if (dbOpenPromise) return dbOpenPromise;
+      dbOpenPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, 4);
 
         request.onerror = () => {
           console.warn('[IndexedDB] Open failed');
           reject(request.error);
         };
 
+        request.onblocked = () => {
+          showError('端末内データの更新を待機しています。他のタブで開いているアプリを閉じてください。');
+        };
+
         request.onsuccess = () => {
           db = request.result;
+          const openedDb = db;
+          openedDb.onversionchange = () => {
+            openedDb.close();
+            if (db === openedDb) {
+              db = null;
+              dbOpenPromise = null;
+            }
+            showError('端末内データが更新されました。画面を再読み込みしてください。');
+          };
           resolve(db);
         };
 
         request.onupgradeneeded = (event) => {
-          db = event.target.result;
+          const upgradeDb = event.target.result;
           // draftTrips ストア
-          if (!db.objectStoreNames.contains(STORE_NAME)) {
-            db.createObjectStore(STORE_NAME, { keyPath: 'tripId' });
+          if (!upgradeDb.objectStoreNames.contains(STORE_NAME)) {
+            upgradeDb.createObjectStore(STORE_NAME, { keyPath: 'tripId' });
           }
           // uploadQueue ストア
-          if (!db.objectStoreNames.contains(UPLOAD_QUEUE_STORE)) {
-            const uploadStore = db.createObjectStore(UPLOAD_QUEUE_STORE, { keyPath: 'id', autoIncrement: true });
+          if (!upgradeDb.objectStoreNames.contains(UPLOAD_QUEUE_STORE)) {
+            const uploadStore = upgradeDb.createObjectStore(UPLOAD_QUEUE_STORE, { keyPath: 'id', autoIncrement: true });
             uploadStore.createIndex('tripId', 'tripId', { unique: false });
             uploadStore.createIndex('timestamp', 'timestamp', { unique: false });
           }
           // gpsLog ストア（GPSログ点列・送信待ちGPX）
-          if (!db.objectStoreNames.contains(GPS_LOG_STORE)) {
-            db.createObjectStore(GPS_LOG_STORE, { keyPath: 'tripId' });
+          if (!upgradeDb.objectStoreNames.contains(GPS_LOG_STORE)) {
+            upgradeDb.createObjectStore(GPS_LOG_STORE, { keyPath: 'tripId' });
+          }
+          if (!upgradeDb.objectStoreNames.contains(CATCH_RECOVERY_STORE)) {
+            upgradeDb.createObjectStore(CATCH_RECOVERY_STORE, { keyPath: 'key' });
           }
         };
       });
+      dbOpenPromise.catch(() => { dbOpenPromise = null; });
+      return dbOpenPromise;
     }
 
     async function saveDraftToIndexedDB(draft) {
@@ -5936,15 +6006,14 @@
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         const store = tx.objectStore(STORE_NAME);
-        const request = store.put(draft);
-
-        request.onsuccess = () => {
+        store.put(draft);
+        tx.oncomplete = () => {
           resolve();
         };
 
-        request.onerror = () => {
-          console.warn('[IndexedDB] Save failed:', request.error);
-          reject(request.error);
+        tx.onerror = tx.onabort = () => {
+          console.warn('[IndexedDB] Save failed:', tx.error);
+          reject(tx.error || new Error('IndexedDB save failed'));
         };
       });
     }
@@ -5984,6 +6053,17 @@
         return v.toString(16);
       }).toString();
     };
+    let activeDraftStorageKey = `${LS_KEY}:${uuid()}`;
+    let activeEditSessionStorageKey = `${TRIP_EDIT_SESSION_KEY}:${uuid()}`;
+
+    function storedRecoveryKeys(prefix) {
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key === prefix || key.startsWith(prefix + ':')) keys.push(key);
+      }
+      return keys;
+    }
     
     // ★追加：潮流画像ホワイトリストキャッシュ（グローバル）
     let akashiTidePointsCache = { codes: [], names: [] };
@@ -6035,10 +6115,30 @@
       
       try {
         // 【1】localStorage から取得を試みる
-        const raw = localStorage.getItem(LS_KEY);
-        if (raw) {
+        let selected = null;
+        let emptyDraft = null;
+        for (const key of storedRecoveryKeys(LS_KEY)) {
+          const raw = localStorage.getItem(key);
+          if (!raw) continue;
           const p = JSON.parse(raw);
+          if (!p || typeof p !== 'object' || !p.tripId) throw new Error('釣行ドラフトの形式が不正です');
+          const hasWork = p.status !== 'idle' || p.startedAt || p.endedAt
+            || (Array.isArray(p.catches) && p.catches.length) || p.memo
+            || (Array.isArray(p.topics) && p.topics.length);
+          if (!hasWork) {
+            if (!emptyDraft) emptyDraft = { key, p };
+            continue;
+          }
+          if (!confirm('保存された釣行の状態を復元しますか？\n復元しない場合も端末内に残り、次回起動時に再度選択できます。')) continue;
+          selected = { key, p };
+          break;
+        }
+        selected = selected || emptyDraft;
+        if (selected) {
+          const { key, p } = selected;
+          activeDraftStorageKey = key;
           const loadedDraft = {
+            ...p,
             tripId: p.tripId || uuid(),
             status: p.status || 'idle',
             catches: p.catches || [],
@@ -6059,7 +6159,7 @@
             end_weather: p.end_weather,
             start_tide: p.start_tide,
             tide_daily_cache: p.tide_daily_cache || {},
-            start_water_temp: p.start_water_temp || null,
+            start_water_temp: p.start_water_temp ?? null,
             manualStarted: !!p.manualStarted,
             shouldFetchTideImages: !!p.shouldFetchTideImages,  // ★追加：フラグを復元
             tideImageRegionId: p.tideImageRegionId || null,    // ★追加：リージョンIDを復元
@@ -6069,21 +6169,33 @@
         }
       } catch (e) {
         console.warn('[Draft] localStorage load failed:', e.message);
+        alert('保存された釣行データを読み込めません。元のデータは変更していません: ' + e.message);
       }
       
       return normalizeDraftTopics(defaultDraft);
     };
     
+    let draftStorageWarningShown = false;
+    let draftIdbStorageWarningShown = false;
     // ドラフト保存のハイブリッド実装
     const saveDraft = async (d) => {
       d.updatedAt = new Date().toISOString();
+      if (tripEditSessionActive && tripEditPreviousDraft && d === draft) {
+        saveTripEditSessionState();
+        return;
+      }
       
       // 【1】localStorage に保存
       try {
-        localStorage.setItem(LS_KEY, JSON.stringify(d));
+        localStorage.setItem(activeDraftStorageKey, JSON.stringify(d));
+        draftStorageWarningShown = false;
         console.log('[Draft] Saved to localStorage');
       } catch (e) {
         console.warn('[Draft] localStorage save failed (PWA mode?):', e.message);
+        if (!draftStorageWarningShown) {
+          draftStorageWarningShown = true;
+          showError('釣行の復元用データを端末に保存できません。ブラウザ再起動後に復元できない可能性があります。');
+        }
       }
       
       // 【2】IndexedDB に保存（sync完了を待機）
@@ -6091,9 +6203,14 @@
       if (db) {
         try {
           await saveDraftToIndexedDB(d);
+          draftIdbStorageWarningShown = false;
           console.log('[Draft] Saved to IndexedDB');
         } catch (err) {
           console.warn('[Draft] IndexedDB save failed:', err.message);
+          if (!draftIdbStorageWarningShown) {
+            draftIdbStorageWarningShown = true;
+            showError('釣行のIndexedDBへの保存に失敗しました: ' + (err?.message || err));
+          }
         }
       }
 
@@ -6106,7 +6223,9 @@
 
     let draft = loadDraft();
     let tripEditSessionActive = false;
+    let tripEditPreviousDraft = null;
     let tripEditSessionSaveTimer = null;
+    let tripEditSessionSaveFailed = false;
 
     function scheduleTripEditSessionSave() {
       if (!tripEditSessionActive) return;
@@ -6133,7 +6252,7 @@
 
     function readTripEditSessionState() {
       try {
-        const raw = localStorage.getItem(TRIP_EDIT_SESSION_KEY);
+        const raw = localStorage.getItem(activeEditSessionStorageKey);
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return null;
@@ -6145,8 +6264,20 @@
 
     function clearTripEditSessionState() {
       try {
-        localStorage.removeItem(TRIP_EDIT_SESSION_KEY);
+        localStorage.removeItem(activeEditSessionStorageKey);
       } catch (_) {}
+    }
+
+    function finishTripEditSession() {
+      discardCatchFormRecovery();
+      tripEditSessionActive = false;
+      clearTripEditSessionState();
+      activeEditSessionStorageKey = `${TRIP_EDIT_SESSION_KEY}:${uuid()}`;
+      if (tripEditPreviousDraft) {
+        draft = tripEditPreviousDraft;
+        tripEditPreviousDraft = null;
+        render();
+      }
     }
 
     function saveTripEditSessionState() {
@@ -6156,6 +6287,7 @@
           version: 1,
           savedAt: new Date().toISOString(),
           tripId: String(draft.tripId),
+          wasEditingPastTrip: !!tripEditPreviousDraft,
           draft: draft,
           tripEditOriginalRaw: tripEditOriginalRaw || null,
           form: {
@@ -6166,9 +6298,14 @@
             memo: document.getElementById('editTripMemo') ? String(document.getElementById('editTripMemo').value || '') : ''
           }
         };
-        localStorage.setItem(TRIP_EDIT_SESSION_KEY, JSON.stringify(payload));
+        localStorage.setItem(activeEditSessionStorageKey, JSON.stringify(payload));
+        tripEditSessionSaveFailed = false;
       } catch (err) {
         console.warn('[TripEditSession] save failed:', err?.message || err);
+        if (!tripEditSessionSaveFailed) {
+          tripEditSessionSaveFailed = true;
+          showError('編集中の状態を端末に保存できません。ブラウザを閉じると編集内容が失われる可能性があります。');
+        }
       }
     }
 
@@ -6191,6 +6328,40 @@
       const editTripMemoEl = document.getElementById('editTripMemo');
       if (editTripMemoEl && typeof f.memo === 'string') editTripMemoEl.value = f.memo;
       return f;
+    }
+
+    function offerTripEditRecovery() {
+      try {
+        for (const key of storedRecoveryKeys(TRIP_EDIT_SESSION_KEY)) {
+          const saved = JSON.parse(localStorage.getItem(key));
+          if (!saved?.draft || !saved.tripId || String(saved.draft.tripId) !== String(saved.tripId)) {
+            throw new Error('編集状態の形式が不正です');
+          }
+          if (!confirm('保存された釣行の編集中の状態を復元しますか？\n復元しない場合も端末内に残り、次回起動時に再度選択できます。')) continue;
+          const previousDraft = draft;
+          const previousRaw = tripEditOriginalRaw;
+          const isPastEdit = saved.wasEditingPastTrip || String(previousDraft.tripId) !== String(saved.tripId);
+          if (isPastEdit && !saved.tripEditOriginalRaw) throw new Error('編集元データがありません');
+          try {
+            activeEditSessionStorageKey = key;
+            tripEditPreviousDraft = isPastEdit ? previousDraft : null;
+            draft = normalizeDraftTopics(saved.draft);
+            tripEditOriginalRaw = saved.tripEditOriginalRaw || null;
+            openTripEditModal();
+          } catch (err) {
+            draft = previousDraft;
+            tripEditPreviousDraft = null;
+            tripEditOriginalRaw = previousRaw;
+            tripEditSessionActive = false;
+            activeEditSessionStorageKey = `${TRIP_EDIT_SESSION_KEY}:${uuid()}`;
+            throw err;
+          }
+          return;
+        }
+      } catch (err) {
+        console.error('[TripEditSession] restore failed:', err);
+        alert('保存された編集状態を復元できません。元のデータは端末内に残っています: ' + (err?.message || err));
+      }
     }
     
     // ★追加：アップロード状態管理
@@ -6593,16 +6764,28 @@
       async function restore() {
         if (!db) return;
         const all = await getAllRecords();
+        const protectedTripIds = new Set();
+        try {
+          for (const key of storedRecoveryKeys(LS_KEY)) {
+            const saved = JSON.parse(localStorage.getItem(key));
+            if (saved?.tripId) protectedTripIds.add(String(saved.tripId));
+          }
+        } catch (e) {
+          console.warn('[GPS] Could not inspect saved drafts; retaining GPS records:', e);
+          for (const r of all) protectedTripIds.add(String(r.tripId));
+        }
+        const activeTrip = tripEditPreviousDraft || draft;
         for (const r of all) {
-          if (r.uploadStatus === 'none' && Date.now() - (r.createdAt || 0) > STALE_RECORD_MS && r.tripId !== draft?.tripId) {
+          if (r.uploadStatus === 'none' && Date.now() - (r.createdAt || 0) > STALE_RECORD_MS
+              && r.tripId !== activeTrip?.tripId && !protectedTripIds.has(String(r.tripId))) {
             await delRecord(r.tripId);
           }
         }
-        if (draft?.status === 'active' && draft.gps_logging?.enabled) {
-          const rec = all.find((r) => r.tripId === draft.tripId && r.uploadStatus === 'none');
+        if (activeTrip?.status === 'active' && activeTrip.gps_logging?.enabled) {
+          const rec = all.find((r) => r.tripId === activeTrip.tripId && r.uploadStatus === 'none');
           if (!rec) {
-            draft.gps_logging = null;
-            saveDraft(draft);
+            activeTrip.gps_logging = null;
+            saveDraft(activeTrip);
             return;
           }
           record = rec;
@@ -6752,8 +6935,15 @@
           sel.onchange = async () => {
             const v = Number(sel.value);
             if (![1, 3, 5, 10].includes(v)) return;
+            try {
+              await configStorage.setItem(CFG_INTERVAL, String(v));
+            } catch (e) {
+              sel.value = String(intervalMin);
+              note('記録間隔の保存に失敗しました');
+              showError('記録間隔の保存に失敗しました: ' + (e?.message || e));
+              return;
+            }
             intervalMin = v;
-            await configStorage.setItem(CFG_INTERVAL, String(v));
             if (record && record.state === 'recording') startTimers();
             note(`記録間隔を${v}分に設定しました`);
           };
@@ -6761,8 +6951,16 @@
         if (chk) {
           chk.checked = wakeLockEnabled;
           chk.onchange = async () => {
-            wakeLockEnabled = chk.checked;
-            await configStorage.setItem(CFG_WAKELOCK, wakeLockEnabled ? '1' : '0');
+            const nextEnabled = chk.checked;
+            try {
+              await configStorage.setItem(CFG_WAKELOCK, nextEnabled ? '1' : '0');
+            } catch (e) {
+              chk.checked = wakeLockEnabled;
+              note('画面常時ON設定の保存に失敗しました');
+              showError('画面常時ON設定の保存に失敗しました: ' + (e?.message || e));
+              return;
+            }
+            wakeLockEnabled = nextEnabled;
             if (!wakeLockEnabled) { releaseWake(); hideLock(); }
             else if (record && record.state === 'recording') acquireWake();
             note(wakeLockEnabled ? '画面常時ONを有効にしました' : '画面常時ONを無効にしました');
@@ -6824,7 +7022,8 @@
     })();
 
     // IndexedDB 初期化と非同期ロード
-    (async () => {
+    const draftInitPromise = (async () => {
+      const startupDraft = draft;
       try {
         // ★追加【解決策1】：configInitPromise を待機して SHEET_ID 取得を完了させる
         console.log('[Init] Waiting for CONFIG initialization...');
@@ -6832,10 +7031,11 @@
         console.log('[Init] CONFIG initialization complete, SHEET_ID:', SHEET_ID || '(not set)');
         
         await initIndexedDB();
-        const idbDraft = await loadDraftFromIndexedDB(draft.tripId);
-        if (idbDraft && new Date(idbDraft.updatedAt) > new Date(draft.updatedAt || 0)) {
+        const idbDraft = await loadDraftFromIndexedDB(startupDraft.tripId);
+        if (idbDraft && new Date(idbDraft.updatedAt) > new Date(startupDraft.updatedAt || 0)) {
           console.log('[Init] Using newer IndexedDB version');
-          draft = idbDraft;
+          if (draft === startupDraft) draft = idbDraft;
+          else if (tripEditPreviousDraft === startupDraft) tripEditPreviousDraft = idbDraft;
         }
 
         try { await GpsLogger.init(); } catch (gpsErr) { console.warn('[Init] GpsLogger init failed:', gpsErr); }
@@ -6855,10 +7055,14 @@
     let editMode=false, editingId=null;
     let manualCatchMode = false;
     let manualCatchPhotoMetadata = null;
+    let restoredCatchPhoto = null;
+    let restoredEditCatchPhoto = null;
+    let restoredManualPhoto = null;
 
     // 終了確認モーダル用
     let pendingEnd = null; // { endedAt: string(JST ISO), end_weather: object|null }
     let tripEditOriginalRaw = null; // 編集開始時点の Trips.raw_json 全体
+    let lastTripEditRequest = null;
 
     // DOM参照（記録ビュー）
     const txtStatus=document.getElementById('txtStatus');
@@ -6987,20 +7191,25 @@
       }
       
       try {
-        // ★計薸：localStorage から頙也くを削除
+        let previousSessionToken = null;
+        let sessionChanged = false;
         try {
-          localStorage.removeItem('WORKERS_AUTH_TOKEN');
-          console.log('[Token] Removed old token from localStorage for security');
-        } catch (e) {
-          console.warn('[Token] Failed to clear old token from localStorage:', e.message);
-        }
-        
-        // ★修正：sessionStorage + configStorage(IndexedDB) に保存
-        try {
+          previousSessionToken = sessionStorage.getItem('WORKERS_AUTH_TOKEN');
           sessionStorage.setItem('WORKERS_AUTH_TOKEN', token);
+          sessionChanged = true;
           await configStorage.setItem('WORKERS_AUTH_TOKEN', token);
           console.log('[Token] ✅ Saved to sessionStorage and configStorage');
         } catch (e) {
+          if (sessionChanged) {
+            try {
+              if (previousSessionToken === null) sessionStorage.removeItem('WORKERS_AUTH_TOKEN');
+              else sessionStorage.setItem('WORKERS_AUTH_TOKEN', previousSessionToken);
+            } catch (restoreErr) {
+              console.error('[Token] Failed to restore previous session token:', restoreErr);
+              if (status) status.textContent = 'トークンの保存と復元に失敗しました。再読み込みしてください。';
+              return;
+            }
+          }
           console.error('[Token] Failed to save token storage:', e.message);
           if (status) status.textContent = 'トークンの保存に失敗しました';
           return;
@@ -7090,6 +7299,7 @@
           setWaterTempProviderStatus('✓ 保存しました');
         } catch (err) {
           console.warn('[WaterTempSetting] Failed to save provider:', err);
+          waterTempProviderSelect.value = getConfiguredWaterTempProvider();
           setWaterTempProviderStatus('保存に失敗しました', true);
         }
       });
@@ -10274,8 +10484,10 @@
           tripsHasMore = false;
           break;
         }
+        await validateTripPage(rows);
         if (!currentTripsHeader.length) currentTripsHeader = rows[0];
         currentTripsRows = currentTripsRows.concat(rows.slice(1));
+        tripsCache = [currentTripsHeader, ...currentTripsRows];
         allTripsItems = currentTripsRows.slice();
         tripsHasMore = !!result?.meta?.hasMore;
         tripsServerOffset = Number(result?.meta?.nextOffset ?? currentTripsRows.length);
@@ -10421,6 +10633,8 @@
         tripsTotalCount = 0;
         currentTripsRows = [];
         currentTripsHeader = [];
+        catchesCache = null;
+        tripRawMemoryCache.clear();
 
         const result = await loadSheetViaGAS(TRIPS_SHEET_NAME, SHEET_ID, { limit: TRIPS_PAGE_SIZE, offset: tripsServerOffset, order: 'desc' });
         tripsCache = result?.data || [];
@@ -10453,6 +10667,7 @@
         console.error('[loadTrips] Error:', e);
         console.error('[loadTrips] Stack:', e.stack);
         tripStatus.textContent = `読込失敗: ${e.message||e}`;
+        if (btnLoadMoreTrips) btnLoadMoreTrips.classList.add('hidden');
       } finally {
         tripsLoading = false;
       }
@@ -10463,12 +10678,45 @@
       return i >= 0 ? i : -1;
     }
 
+    async function validateTripPage(rows, options = {}) {
+      if (!Array.isArray(rows) || rows.length < 2) return;
+      const headers = rows[0];
+      const tripIdIndex = hIdx(headers, 'tripId');
+      const rawIndex = hIdx(headers, 'raw_json');
+      const countIndex = hIdx(headers, 'catches_count');
+      if (tripIdIndex < 0) throw new Error('釣行ID列がありません');
+      const catchRows = await ensureCatchesCache();
+      const catchHeaders = catchRows?.[0];
+      const catchTripIndex = Array.isArray(catchHeaders) ? hIdx(catchHeaders, 'tripId') : -1;
+      if (catchTripIndex < 0) {
+        throw new Error('釣果一覧を確認できません');
+      }
+      await Promise.all(rows.slice(1).map(async row => {
+        const tripId = String(row[tripIdIndex] || '').trim();
+        if (!tripId) throw new Error('釣行IDがありません');
+        if (options.refresh) tripRawMemoryCache.delete(tripId);
+        const raw = await loadTripRawWithFallback(tripId, rawIndex >= 0 ? row[rawIndex] : null, { strict: true });
+        if (!raw || typeof raw !== 'object' || (raw.tripId && String(raw.tripId) !== tripId)) {
+          throw new Error('釣行詳細を取得できません: ' + tripId);
+        }
+        const expected = countIndex >= 0 ? Number(row[countIndex]) : NaN;
+        const actual = catchRows.slice(1).filter(c => String(c[catchTripIndex]) === tripId).length;
+        if (!Number.isInteger(expected) || expected < 0 || actual !== expected
+            || (expected > 0 && (!Array.isArray(raw.catches) || raw.catches.length !== expected))) {
+          throw new Error('釣果件数を確認できません: ' + tripId);
+        }
+      }));
+    }
+
   async function renderTripsList(rows){
       if (!Array.isArray(rows) || rows.length < 2) {
         tripListEl.innerHTML = '';
         if (btnLoadMoreTrips) btnLoadMoreTrips.classList.add('hidden');
         return;
       }
+
+      await validateTripPage(rows, { refresh: true });
+      const tripListFragment = document.createDocumentFragment();
 
       // --- helpers（この関数内だけ） ---
       const pad2 = n => String(n).padStart(2,'0');
@@ -10518,8 +10766,6 @@
         raw_json:   hIdx(headers,'raw_json'),
         memo:       hIdx(headers,'memo')  // ★追加：メモカラムのインデックス
       };
-
-      tripListEl.innerHTML = '';
 
       for (let i=1;i<rows.length;i++){
         const r = rows[i];
@@ -10753,6 +10999,7 @@
         // 「編集」ボタンの処理
         detail.querySelector('[data-role="trip-edit"]').onclick = async (e)=>{
           e.stopPropagation();
+          tripEditOriginalRaw = null;
           console.log('[TripCard] edit button clicked, attempting to open modal');
           try {
             if (!tripsCache || tripsCache.length < 2) {
@@ -10782,6 +11029,7 @@
               await ensureCatchesCache();
             } catch (cacheErr) {
               console.warn('[TripCard] ensureCatchesCache failed:', cacheErr?.message || cacheErr);
+              throw cacheErr;
             }
 
             let catchHeadersForEdit = (catchesCache || [])[0] || [];
@@ -10815,6 +11063,7 @@
             let selected_location_code = null;
             let raw_catches = [];
             const loadedRaw = await loadTripRawWithFallback(thisTripId, col.raw_json >= 0 ? tripRow[col.raw_json] : null);
+            if (!loadedRaw) throw new Error('釣行詳細を読み込めないため編集できません');
             if (loadedRaw) {
               console.log('[TripCard] loaded raw data', {
                 tripId: thisTripId,
@@ -10892,6 +11141,7 @@
               });
             }
             
+            tripEditPreviousDraft = draft;
             draft = {
               tripId: tripRow[col.tripId] || '',
               status: tripRow[col.status] || 'ended',
@@ -11395,6 +11645,7 @@
             console.log('[TripCard] tripEditModal style.display:', tripEditModal.style.display);
 
           } catch (err) {
+            if (tripEditPreviousDraft) finishTripEditSession();
             console.error('[TripCard] edit failed:', err);
             console.error('[TripCard] error stack:', err.stack);
             alert('編集中にエラーが発生しました: ' + err.message);
@@ -11844,9 +12095,10 @@
           }
         });
 
-        tripListEl.appendChild(wrap);
+        tripListFragment.appendChild(wrap);
       }
 
+      tripListEl.replaceChildren(tripListFragment);
     }
 
     btnLoadMoreTrips && (btnLoadMoreTrips.onclick = async () => {
@@ -11857,8 +12109,9 @@
             updateLoadMoreTripsButton(filteredAll.length);
             return;
           }
-          tripsFilteredDisplayLimit += TRIPS_PAGE_SIZE;
-          await renderTripsList([currentTripsHeader, ...filteredAll.slice(0, tripsFilteredDisplayLimit)]);
+          const nextDisplayLimit = tripsFilteredDisplayLimit + TRIPS_PAGE_SIZE;
+          await renderTripsList([currentTripsHeader, ...filteredAll.slice(0, nextDisplayLimit)]);
+          tripsFilteredDisplayLimit = nextDisplayLimit;
           updateTripCountStatus(filteredAll.length, tripsTotalCount);
           updateLoadMoreTripsButton(filteredAll.length);
           return;
@@ -11876,15 +12129,19 @@
           return;
         }
 
-        if (!currentTripsHeader.length) currentTripsHeader = rows[0];
+        await validateTripPage(rows, { refresh: true });
         const appended = rows.slice(1);
-        currentTripsRows = currentTripsRows.concat(appended);
+        const nextHeader = currentTripsHeader.length ? currentTripsHeader : rows[0];
+        const nextRows = currentTripsRows.concat(appended);
+        const filtered = filterAndSortTrips(nextRows);
+        await renderTripsList([nextHeader, ...filtered]);
+        currentTripsHeader = nextHeader;
+        currentTripsRows = nextRows;
+        tripsCache = [currentTripsHeader, ...currentTripsRows];
         allTripsItems = currentTripsRows.slice();
         tripsHasMore = !!result?.meta?.hasMore;
         tripsServerOffset = Number(result?.meta?.nextOffset ?? currentTripsRows.length);
 
-        const filtered = filterAndSortTrips(allTripsItems);
-        await renderTripsList([currentTripsHeader, ...filtered]);
         updateTripCountStatus(filtered.length, tripsTotalCount);
         updateTripsFilterButtonState();
         updateLoadMoreTripsButton(filtered.length);
@@ -12099,7 +12356,7 @@
           // 天気
           console.log('[continueStartTripAfterLocationSelection] ☁️ Fetching weather...');
           try { 
-            draft.start_weather = await fetchWeather(draft.selected_location_lat, draft.selected_location_lng);
+            draft.start_weather = await fetchWeather(draft.selected_location_lat, draft.selected_location_lng, draft.startedAt);
             console.log('[continueStartTripAfterLocationSelection] ✅ Weather fetched:', draft.start_weather);
           } catch(e){ 
             console.error('[continueStartTripAfterLocationSelection] ❌ fetchWeather error:', e); 
@@ -12476,6 +12733,7 @@
       console.log('[openAddCatch] 🔒 Body overflow locked');
       
       catchModal.classList.remove('hidden');
+      saveCatchFormRecovery();
       console.log('[openAddCatch] catchModal display state:', {
         classList: catchModal.className,
         display: window.getComputedStyle(catchModal).display,
@@ -12491,7 +12749,7 @@
       restoreCatchLocationSelection(c, [], false);
       // ★追加：編集開始時の snapshot を保存（ロールバック用）
       catchFormSnapshot = JSON.parse(JSON.stringify(c));
-      setDateTimeSelectorValue(inpCatchTime, toLocalInputValue(new Date(catchForm.timestamp)));
+      setDateTimeSelectorValue(inpCatchTime, catchForm.timestamp ? toLocalInputValue(new Date(catchForm.timestamp)) : '');
       inpSpecies.value=catchForm.species||''; inpSize.value=(catchForm.size_cm??''); inpWeight.value=(catchForm.weight_g??''); inpMethod.value=catchForm.method||'';
       inpPhoto.value=''; if (catchForm.photoPreviewUrl){ imgPreview.src=catchForm.photoPreviewUrl; imgPreview.classList.remove('hidden'); } else { imgPreview.src=''; imgPreview.classList.add('hidden'); }
 
@@ -12559,8 +12817,10 @@
       if (inpCatchTime) setDateTimeSelectorReadOnly(inpCatchTime, false);
 
       catchModal.classList.remove('hidden');
+      saveCatchFormRecovery();
     }
     function closeCatchModal(){
+      discardCatchFormRecovery();
       console.log('[CloseCatchModal] closeCatchModal called, flag:', window._returnToTripEditAfterCatch);
       catchModal.classList.add('hidden');
       // ★修正：モーダル非表示時にbodyのスクロールを有効に戻す
@@ -12812,6 +13072,7 @@
         } else {
           console.log('[handlePhotoSelect] Keeping trip location candidates');
         }
+        if (form === catchForm && version === photoSelectionVersion) saveCatchFormRecovery();
       } catch (err) {
         console.warn('[Photo] EXIF parse failed:', err);
       }
@@ -13328,9 +13589,9 @@
           lng: catchForm.exif_lng,
           fileId: catchForm.photoFileId
         });
-      } else if (inpPhoto.files && inpPhoto.files[0]) {
+      } else if ((inpPhoto.files && inpPhoto.files[0]) || restoredCatchPhoto) {
         try {
-          const file = inpPhoto.files[0];
+          const file = (inpPhoto.files && inpPhoto.files[0]) || restoredCatchPhoto;
 
           // --- EXIF 解析（先に実施してログする）---
           LOG.app("[EXIF] start parse (pre-upload)", { name: file.name, size: file.size, type: file.type });
@@ -13372,6 +13633,7 @@
 
           // --- ドライブへアップロード（既存）---
           const up = await uploadPhotoToDrive(file);
+          if (!up?.fileId) throw new Error('写真の保存結果を確認できませんでした');
           catchForm.photoFileId = up.fileId || '';
           catchForm.photoDriveUrl = up.viewUrl || '';
           catchForm.photoDriveThumbUrl = up.thumbUrl || '';
@@ -13379,6 +13641,9 @@
 
         } catch (e) {
           console.warn("[PhotoUpload] failed:", e?.message || e);
+          showError('写真のアップロードに失敗しました。釣果入力を保持しています: ' + (e?.message || e));
+          hideUploadingOverlay();
+          return;
         }
       } else {
         // 写真なしの時の観測ログ
@@ -13459,7 +13724,7 @@
         hasExif: !!(catchForm.exif_lat && catchForm.exif_lng)
       });
       
-      if (typeof primaryLat === 'number' && typeof primaryLng === 'number'){
+      if (weatherTargetDate && typeof primaryLat === 'number' && typeof primaryLng === 'number'){
         try { 
           wx = await fetchWeather(primaryLat, primaryLng, weatherTargetDate);
           console.log('[submitCatch] ✅ Weather fetched:', wx?.main);
@@ -13467,10 +13732,22 @@
           console.error('[submitCatch] ❌ fetchWeather error:', e); 
         }
       }
-      if (editMode) {
-        catchForm.weather = wx || existingWeather;
-      } else {
-        catchForm.weather = wx;
+      const previousLat = catchFormSnapshot?.location_lat ?? catchFormSnapshot?.exif_lat
+        ?? (!isManualMode ? draft.selected_location_lat : null) ?? draft.lat;
+      const previousLng = catchFormSnapshot?.location_lng ?? catchFormSnapshot?.exif_lng
+        ?? (!isManualMode ? draft.selected_location_lng : null) ?? draft.lng;
+      const weatherContextChanged = editMode && (
+        catchFormSnapshot?.timestamp !== catchForm.timestamp
+        || previousLat !== primaryLat || previousLng !== primaryLng
+      );
+      catchForm.weather_context_changed = weatherContextChanged;
+      catchForm.weather = wx || (editMode && !weatherContextChanged ? existingWeather : null);
+      if (wx || weatherContextChanged) {
+        catchForm.wx_temp = wx?.temp ?? null;
+        catchForm.wx_wind_speed = wx?.wind_speed ?? null;
+        catchForm.wx_wind_deg = wx?.wind_deg ?? null;
+        catchForm.wx_main = wx?.weather_main ?? null;
+        catchForm.wx_desc = wx?.weather_description ?? null;
       }
 
       // ★修正後：EXIF補完後に潮汐ロジックを実行
@@ -14163,63 +14440,29 @@
       showUploadingOverlay('アップロード中...');
 
       const enqueue = async (payload) => {
-        // IndexedDB が利用可能なら優先
         if (db) {
           try {
-            const tx = db.transaction(UPLOAD_QUEUE_STORE, 'readwrite');
-            const store = tx.objectStore(UPLOAD_QUEUE_STORE);
-            const item = {
-              tripId: draft.tripId,
-              payload: payload,
-              timestamp: Date.now(),
-              retries: 0
-            };
-            const req = store.add(item);
-            req.onsuccess = () => {
-              console.log('[Upload] Queued to IndexedDB:', item);
-            };
-            req.onerror = () => {
-              console.warn('[Upload] IndexedDB queue failed, trying localStorage');
-              // IndexedDB 失敗時のみ localStorage にフォールバック
-              try {
-                const key = 'fishlog_upload_queue_v1';
-                const q = JSON.parse(localStorage.getItem(key) || '[]');
-                q.push({ t: Date.now(), payload });
-                localStorage.setItem(key, JSON.stringify(q));
-                console.log('[Upload] Queued locally (localStorage fallback)');
-              } catch (lsError) {
-                console.warn('[Upload] Both IndexedDB and localStorage failed:', lsError.message);
-                // 両方失敗した場合はメモリのみ
-              }
-            };
+            await new Promise((resolve, reject) => {
+              const tx = db.transaction(UPLOAD_QUEUE_STORE, 'readwrite');
+              tx.objectStore(UPLOAD_QUEUE_STORE).add({
+                tripId: payload.tripId, payload, tide_daily_cache: draft.tide_daily_cache,
+                timestamp: Date.now(), retries: 0
+              });
+              tx.oncomplete = () => resolve();
+              tx.onabort = tx.onerror = () => reject(tx.error || new Error('送信待ちの保存に失敗しました'));
+            });
+            return;
           } catch (e) {
-            console.warn('[Upload] IndexedDB transaction error:', e.message);
-            // IndexedDB エラー時は localStorage にフォールバック
-            try {
-              const key = 'fishlog_upload_queue_v1';
-              const q = JSON.parse(localStorage.getItem(key) || '[]');
-              q.push({ t: Date.now(), payload });
-              localStorage.setItem(key, JSON.stringify(q));
-              console.log('[Upload] Queued locally (localStorage fallback)');
-            } catch (lsError) {
-              console.warn('[Upload] localStorage also unavailable:', lsError.message);
-            }
-          }
-        } else {
-          // db がない場合は localStorage のみ試行（失敗しても無視）
-          try {
-            const key = 'fishlog_upload_queue_v1';
-            const q = JSON.parse(localStorage.getItem(key) || '[]');
-            q.push({ t: Date.now(), payload });
-            localStorage.setItem(key, JSON.stringify(q));
-            console.log('[Upload] Queued locally (localStorage, no IndexedDB)');
-          } catch (e) {
-            console.warn('[Upload] localStorage unavailable, queue will be lost:', e.message);
-            // localStorage もない場合はキューが失われる（これは期待動作）
+            console.warn('[Upload] IndexedDB queue failed:', e.message);
           }
         }
+        const key = 'fishlog_upload_queue_v1';
+        const q = JSON.parse(localStorage.getItem(key) || '[]');
+        if (!Array.isArray(q)) throw new Error('送信待ちデータが不正です');
+        q.push({ t: Date.now(), payload, tide_daily_cache: draft.tide_daily_cache });
+        localStorage.setItem(key, JSON.stringify(q));
       };
-      const clearDraftAndUI = ()=>{
+      const clearDraftAndUI = (message)=>{
         captureUploadReviewBackup();
         hideUploadingOverlay();
         document.body.style.overflow = 'auto';
@@ -14229,11 +14472,12 @@
         resetDraft();
         render();
         showView('home');
-        alert('アップロードが完了しました。');
+        alert(message);
         // GPXの生成・送信は釣行データのアップロード完了後にバックグラウンドで実行
         setTimeout(() => { GpsLogger.flushPending(); }, 0);
       };
 
+      let uploadPayload;
       try{
         const applied = await applyUploadReviewDatetimeEdits();
         if (!applied) {
@@ -14260,7 +14504,7 @@
         // GPSログを確定（送信はせず、永続化とメタ情報付与のみ）
         try { await GpsLogger.finalizeTrip(draft); } catch (gpsErr) { console.warn('[GPS] finalize failed:', gpsErr?.message || gpsErr); }
 
-        const payload = buildTripPayload(draft);
+        const payload = uploadPayload = buildTripPayload(draft);
 
         // デバッグプレビュー（既存）
         try {
@@ -14280,24 +14524,54 @@
         });
         const text = await res.text();
         if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0,200)}`);
+        const result = JSON.parse(text);
+        if (result?.ok !== true) throw new Error(result?.error || '保存先から成功が確認できませんでした');
 
         // 成功
-        clearDraftAndUI();
+        clearSavedTideCache(draft);
+        await saveDraft(draft);
+        clearDraftAndUI('アップロードが完了しました。');
 
       }catch(e){
         // 失敗 → キュー保存
         try{
-          const payload = buildTripPayload(draft);
-          enqueue(payload);
-          clearDraftAndUI();
-          alert('オフライン/エラーのため送信待ちキューに保存しました。オンライン復帰後に自動再送します。');
-        }catch{
-          isUploading = false;
-          uploadingOverlay.classList.add('hidden');
-          alert('アップロードに失敗しました。ネットワーク/エンドポイントを確認してください。');
+          const payload = uploadPayload || buildTripPayload(draft);
+          await saveDraft(draft);
+          await enqueue(payload);
+          clearDraftAndUI('アップロードに失敗したため、送信待ちに保存しました。');
+        }catch(queueError){
+          hideUploadingOverlay();
+          alert('アップロードと送信待ちへの保存に失敗しました。記録は画面に残しています: ' + (queueError?.message || queueError));
         }
       }
     };
+
+    function clearSavedTideCache(trip) {
+      trip.tide_daily_cache = {};
+    }
+
+    async function clearQueuedDraftTideCache(item) {
+      const payload = item.payload || item;
+      const queuedAt = Number(item.timestamp ?? item.t);
+      if (!db || !payload?.tripId || !payload.request_id || !Number.isFinite(queuedAt)) return;
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const request = store.get(payload.tripId);
+        request.onsuccess = () => {
+          const saved = request.result;
+          const updatedAt = new Date(saved?.updatedAt || 0).getTime();
+          if (saved && saved.upload_request_id === payload.request_id
+              && Number.isFinite(updatedAt) && updatedAt <= queuedAt) {
+            clearSavedTideCache(saved);
+            saved.updatedAt = new Date().toISOString();
+            store.put(saved);
+          }
+        };
+        tx.oncomplete = resolve;
+        tx.onerror = tx.onabort = () => reject(tx.error || new Error('潮汐キャッシュの初期化に失敗しました'));
+      });
+    }
 
     function buildTripPayload(d, action = 'create'){
       if (d && d.endedAt && isFinite(new Date(d.endedAt).getTime())) {
@@ -14340,7 +14614,7 @@
         memo: d.memo || null,  // ★追加：メモ
         catches: validCatches.map(c => {
           // ★補完：既存釣果から不足フィールドを補完
-          const sw = c.weather || d.start_weather || {};
+          const sw = c.weather || {};
           const hasNum = (v) => typeof v === 'number' && isFinite(v);
           const catchPosition = hasNum(c.location_lat) && hasNum(c.location_lng)
             ? { lat: c.location_lat, lng: c.location_lng }
@@ -14383,6 +14657,7 @@
             wx_wind_deg: (c.wx_wind_deg !== undefined && c.wx_wind_deg !== null) ? c.wx_wind_deg : (sw.wind_deg ?? null),
             wx_main: c.wx_main ?? (sw.weather_main ?? null),
             wx_desc: c.wx_desc ?? (sw.weather_description ?? null),
+            weather_context_changed: !!c.weather_context_changed,
             
             // ★追加：潮汐情報
             tide_level_cm: c.tide_level_cm ?? null,
@@ -14578,6 +14853,10 @@
       }
       if (endRaw && !parsedEnd) {
         showError('終了日時を正しく選択してください。');
+        return false;
+      }
+      if (parsedStart && parsedEnd && parsedStart > parsedEnd) {
+        showError('終了日時は開始日時以降を選択してください。');
         return false;
       }
 
@@ -15513,126 +15792,95 @@
 
     // ★追記: アップロード再送（オンライン/起動時）
     async function retryUploadQueue(){
-      let q = [];
+      if (isUploading) return;
+      const key = 'fishlog_upload_queue_v1';
       let idbItems = [];
-      let idbIds = [];
-      
-      // 【1】IndexedDB からキューを取得
+      let localItems = [];
+      let loadFailed = false;
+      try {
+        await configInitPromise;
+        await initIndexedDB();
+      } catch (e) {
+        loadFailed = true;
+        showError('IndexedDBの送信待ちデータを読み込めません: ' + (e?.message || e));
+      }
+      try {
+        const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+        if (!Array.isArray(parsed)) throw new Error('送信待ちデータの形式が不正です');
+        localItems = parsed;
+      } catch (e) {
+        loadFailed = true;
+        showError('端末内の送信待ちデータを読み込めません: ' + (e?.message || e));
+      }
       if (db) {
         try {
-          const tx = db.transaction(UPLOAD_QUEUE_STORE, 'readonly');
-          const store = tx.objectStore(UPLOAD_QUEUE_STORE);
-          idbItems = await new Promise((resolve) => {
-            const req = store.getAll();
-            req.onsuccess = () => resolve(req.result || []);
-            req.onerror = () => resolve([]);
+          idbItems = await new Promise((resolve, reject) => {
+            const tx = db.transaction(UPLOAD_QUEUE_STORE, 'readonly');
+            const req = tx.objectStore(UPLOAD_QUEUE_STORE).getAll();
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error || new Error('IndexedDB読み込み失敗'));
           });
-          idbIds = idbItems.map(item => item.id);
-          console.log('[UploadQueue] Loaded from IndexedDB:', idbItems.length, 'items');
-          q = [...idbItems];
         } catch (e) {
-          console.warn('[UploadQueue] IndexedDB load failed:', e.message);
-          // IndexedDB 失敗時は localStorage から取得
-          try {
-            const key = 'fishlog_upload_queue_v1';
-            q = JSON.parse(localStorage.getItem(key) || '[]');
-          } catch {
-            q = [];
-          }
-        }
-      } else {
-        // db がない場合は localStorage から取得
-        try {
-          const key = 'fishlog_upload_queue_v1';
-          q = JSON.parse(localStorage.getItem(key) || '[]');
-        } catch {
-          q = [];
+          loadFailed = true;
+          showError('IndexedDBの送信待ちデータを読み込めません: ' + (e?.message || e));
         }
       }
-      
-      if (!Array.isArray(q) || !q.length) {
-        console.log('[UploadQueue] No pending items');
-        return;
-      }
-
-      // ★追加：多重実行防止
-      if (isUploading) return;
-      
-      // ★修正：共通関数でローディングオーバーレイを表示（アップロード中テキスト）
+      const items = [
+        ...idbItems.map(item => ({ item, source: 'idb' })),
+        ...localItems.map(item => ({ item, source: 'local' }))
+      ];
+      if (!items.length || isUploading) return;
       showUploadingOverlay('保留中のアップロードを再送中...');
-
-      const remain = [];
-      const successIds = [];
-      
-      for (const item of q) {
-        try {
-          const payload = item.payload || item; // 古い形式と新形式の両方に対応
-          const res = await fetch(CONFIG.API.FISHING_TRIP_API_WORKER + '/api/upload', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Auth-Token': CONFIG.API.WORKERS_AUTH_TOKEN },
-            body: JSON.stringify(payload)
-          });
-          if (!res.ok) {
-            remain.push(item);
-            continue;
+      let failed = loadFailed;
+      let superseded = 0;
+      try {
+        for (const { item, source } of items) {
+          try {
+            const payload = item.payload || item;
+            const res = await fetch(CONFIG.API.FISHING_TRIP_API_WORKER + '/api/upload', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Auth-Token': CONFIG.API.WORKERS_AUTH_TOKEN },
+              body: JSON.stringify({ ...payload, _queued_retry: true })
+            });
+            const result = await res.json();
+            if (!res.ok) throw new Error(result?.error || ('HTTP ' + res.status));
+            if (result?.ok !== true) throw new Error(result?.error || '保存先から成功が確認できませんでした');
+            await clearQueuedDraftTideCache(item);
+            if (source === 'idb') {
+              await new Promise((resolve, reject) => {
+                const tx = db.transaction(UPLOAD_QUEUE_STORE, 'readwrite');
+                tx.objectStore(UPLOAD_QUEUE_STORE).delete(item.id);
+                tx.oncomplete = resolve;
+                tx.onerror = tx.onabort = () => reject(tx.error || new Error('送信待ちの削除に失敗しました'));
+              });
+            } else {
+              const current = JSON.parse(localStorage.getItem(key) || '[]');
+              if (!Array.isArray(current)) throw new Error('送信待ちデータの形式が不正です');
+              const index = current.findIndex(entry => JSON.stringify(entry) === JSON.stringify(item));
+              if (index < 0) throw new Error('送信済みデータが見つかりません');
+              current.splice(index, 1);
+              if (current.length) localStorage.setItem(key, JSON.stringify(current));
+              else localStorage.removeItem(key);
+            }
+            if (result.superseded) superseded++;
+          } catch (e) {
+            failed = true;
+            console.warn('[UploadQueue] Send or removal failed:', e);
           }
-          await res.text(); // 消費
-          
-          // IndexedDB アイテムの場合は ID を記録
-          if (item.id) {
-            successIds.push(item.id);
-          }
-        } catch (e) {
-          console.warn('[UploadQueue] Send failed:', e.message);
-          remain.push(item);
         }
+      } finally {
+        hideUploadingOverlay();
       }
-      
-      // 【2】成功したアイテムを IndexedDB から削除
-      if (successIds.length > 0 && db) {
-        try {
-          const tx = db.transaction(UPLOAD_QUEUE_STORE, 'readwrite');
-          const store = tx.objectStore(UPLOAD_QUEUE_STORE);
-          for (const id of successIds) {
-            store.delete(id);
-          }
-          console.log('[UploadQueue] Deleted from IndexedDB:', successIds.length, 'items');
-        } catch (e) {
-          console.warn('[UploadQueue] IndexedDB delete failed:', e.message);
-        }
-      }
-      
-      // 【3】残りのアイテムを更新
-      // 残りのアイテムが IndexedDB から来たものの場合、IndexedDB に残す
-      if (idbIds.length > 0 && db && remain.length > 0) {
-        // IndexedDB アイテムの残りは既に DB に残っているので OK
-        console.log('[UploadQueue] Remaining items stay in IndexedDB:', remain.length);
-      } else if (remain.length > 0) {
-        // localStorage に残りを保存
-        try {
-          const key = 'fishlog_upload_queue_v1';
-          localStorage.setItem(key, JSON.stringify(remain));
-          console.log('[UploadQueue] Updated localStorage with remaining:', remain.length, 'items');
-        } catch (e) {
-          console.warn('[UploadQueue] Failed to update localStorage:', e.message);
-        }
+      if (failed) {
+        showError('送信待ちの一部を処理できませんでした。未処理データは端末内に残っています。');
       } else {
-        // 残りがない場合は localStorage をクリア
         try {
-          const key = 'fishlog_upload_queue_v1';
-          localStorage.removeItem(key);
-          console.log('[UploadQueue] Cleared localStorage (all sent)');
+          alert(superseded
+            ? `送信待ちの処理が完了しました。${superseded}件は新しい保存内容があるため、古い内容を上書きしませんでした。`
+            : '保留中のアップロードを再送し、すべて完了しました。');
         } catch (e) {
-          // 無視
+          console.warn('[UploadQueue] Notification failed:', e);
         }
-      }
-      
-      // ★修正：完了時に共通関数でオーバーレイを消す
-      hideUploadingOverlay();
-      if (q.length && !remain.length) {
-        try {
-          alert('保留中のアップロードを再送し、すべて完了しました。');
-        } catch {}
       }
     }
     window.addEventListener('online', () => retryUploadQueue());
@@ -15686,9 +15934,11 @@
       console.log('[ManualPhoto] open modal, suppressRecordView=', manualCatchSuppressRecordView);
       if (!manualCatchSuppressRecordView) showView('record');
       if (photoUploadModal) photoUploadModal.classList.remove('hidden');
+      saveCatchFormRecovery();
     }
 
     function cancelManualPhotoFlow(){
+      discardCatchFormRecovery();
       document.body.style.overflow = 'auto';
       console.log('[photoUploadModal] 🔓 Body overflow unlocked (cancel)');
       manualCatchMode = false;
@@ -15741,7 +15991,7 @@
     }
 
     async function handleManualPhotoUpload(){
-      const file = manualPhotoInput?.files?.[0];
+      const file = manualPhotoInput?.files?.[0] || restoredManualPhoto;
       if (!file) {
         alert('写真を選択してください。');
         return;
@@ -15763,6 +16013,7 @@
           alert(`EXIFの${reason}を取得できませんでした。\n入力画面で不足している項目を設定してください。`);
         }
         const upload = await uploadPhotoToDrive(file);
+        if (!upload?.fileId) throw new Error('写真の保存結果を確認できませんでした');
         const previewUrl = manualPhotoPreviewImg?.src || await fileToDataURL(file);
         manualCatchPhotoMetadata = {
           timestamp: jstIso || null,
@@ -15881,6 +16132,7 @@
       
       // モーダル表示は候補取得完了後
       catchModal.classList.remove('hidden');
+      saveCatchFormRecovery();
       console.log(`[📋 MODAL] Displayed with candidates`);
     }
 
@@ -15910,6 +16162,10 @@
             return;
           }
           endedIso = toOffsetIsoLocal(parsed);
+        }
+        if (startedIso && endedIso && new Date(startedIso) > new Date(endedIso)) {
+          alert('終了日時は開始日時以降を選択してください。');
+          return;
         }
 
         const hasLat = inpTripLat.value !== '';
@@ -15982,7 +16238,7 @@
       try{
         if (typeof environmentLat === 'number' && typeof environmentLng === 'number'){
           // 天気
-          try { draft.start_weather = await fetchWeather(environmentLat, environmentLng); }
+          try { draft.start_weather = draft.startedAt ? await fetchWeather(environmentLat, environmentLng, draft.startedAt) : null; }
           catch(e){ console.warn("[Weather] manualTrip fetch failed:", e?.message||e); }
 
           // 潮（開始時）
@@ -17367,14 +17623,14 @@
         setDateTimeSelectorValue(editTripEnded, draft.endedAt ? toLocalInputValue(new Date(draft.endedAt)) : '');
       }
 
-      editTripLat.value = typeof draft.lat === 'number' ? String(draft.lat) : '';
-      editTripLng.value = typeof draft.lng === 'number' ? String(draft.lng) : '';
+      if (!restoredForm || typeof restoredForm.lat !== 'string') editTripLat.value = typeof draft.lat === 'number' ? String(draft.lat) : '';
+      if (!restoredForm || typeof restoredForm.lng !== 'string') editTripLng.value = typeof draft.lng === 'number' ? String(draft.lng) : '';
       updateEditTripLocationDisplay();
       updateEditTripGpsDisplay();
 
       // ★追加：メモを反映
       const editTripMemo = document.getElementById('editTripMemo');
-      if (editTripMemo) {
+      if (editTripMemo && (!restoredForm || typeof restoredForm.memo !== 'string')) {
         editTripMemo.value = draft.memo || '';
       }
 
@@ -17641,6 +17897,7 @@
           return;
         }
 
+        const previousGpsTrack = draft.gps_track;
         try {
           draft.gps_track = {
             source_format: 'gpx',
@@ -17692,14 +17949,7 @@
           updateEditTripGpsDisplay();
         } catch (e) {
           console.error('[GPX] upload failed:', e);
-          draft.gps_track = {
-            source_format: 'gpx',
-            file_name: file.name,
-            file_size: file.size,
-            uploaded_at: new Date().toISOString(),
-            upload_status: 'upload_failed',
-            upload_error: String(e?.message || e || 'Upload failed')
-          };
+          draft.gps_track = previousGpsTrack;
           await saveDraft(draft);
           updateEditTripGpsDisplay();
           alert(`GPXの保存に失敗しました: ${e?.message || e}`);
@@ -17807,8 +18057,7 @@
       btnCloseTripEdit.onclick = () => {
         console.log('[ModalButton] Close button clicked');
         document.body.style.overflow = 'auto';
-        tripEditSessionActive = false;
-        clearTripEditSessionState();
+        finishTripEditSession();
         tripEditModal.classList.add('hidden');
         resetEditCatchState();
         const formSection = document.getElementById('editCatchFormSection');
@@ -17832,8 +18081,7 @@
         
         console.log('[ModalButton] Cancel button clicked');
         resetEditCatchState();
-        tripEditSessionActive = false;
-        clearTripEditSessionState();
+        finishTripEditSession();
         
         // ★追加：編集フォームをリセット
         const formSection = document.getElementById('editCatchFormSection');
@@ -17886,6 +18134,7 @@
         const formSection = document.getElementById('editCatchFormSection');
         if (formSection) {
           formSection.classList.remove('hidden');
+          saveCatchFormRecovery();
           // ★修正（v1.5.4）：新規追加時はモーダル下部ボタンは表示したまま（隠さない）
           editFormCatchTime.querySelector('[data-part="trigger"]').focus();
         }
@@ -18046,6 +18295,7 @@
           btnRefetchCompData.disabled = true;
           btnRefetchCompData.style.opacity = '0.5';
           
+          let weatherError = null;
           // 天気を再取得
           try {
             const weatherTargetDate = new Date(startedAt);
@@ -18054,7 +18304,7 @@
             console.log('[btnRefetchCompData] Weather refetched:', weather);
           } catch (weatherErr) {
             console.error('[btnRefetchCompData] Weather fetch error:', weatherErr);
-            draft.start_weather = null;
+            weatherError = weatherErr;
           }
           
           // ★追加：天気の経過記録を再取得
@@ -18064,7 +18314,7 @@
             console.log('[btnRefetchCompData] Weather timeline refetched:', weatherTimeline?.length || 0, 'entries');
           } catch (timelineErr) {
             console.error('[btnRefetchCompData] Weather timeline fetch error:', timelineErr);
-            draft.weather_timeline = [];
+            weatherError = weatherError || timelineErr;
           }
           
           let tideError = null;
@@ -18085,8 +18335,11 @@
           // UI を更新（editTripWeather, editTripTide を更新）
           updateEditModalCompData();
           
-          if (tideError) {
-            alert('潮汐の再取得に失敗したため、釣行と釣果の潮汐は更新していません: ' + (tideError?.message || tideError));
+          if (tideError || weatherError) {
+            const errors = [];
+            if (weatherError) errors.push('天気の再取得に失敗したため、取得できなかった既存データは更新していません: ' + (weatherError?.message || weatherError));
+            if (tideError) errors.push('潮汐の再取得に失敗したため、釣行と釣果の潮汐は更新していません: ' + (tideError?.message || tideError));
+            alert(errors.join('\n'));
           } else {
             alert(`データを再取得しました（潮汐の釣果反映: ${draft.catches.length}件）`);
           }
@@ -18246,6 +18499,7 @@
           } catch (err) {
             console.warn('[EditModal] Failed to extract EXIF date:', err);
           }
+          saveCatchFormRecovery();
         }
       });
     }
@@ -18254,6 +18508,7 @@
     const btnCloseCatchFormInEdit = document.getElementById('btnCloseCatchFormInEdit');
     if (btnCloseCatchFormInEdit) {
       btnCloseCatchFormInEdit.onclick = () => {
+        discardCatchFormRecovery();
         // ★追加（v1.5.5デバッガー）：クローズボタンクリックを追跡
         console.log('[DEBUGGER] btnCloseCatchFormInEdit.onclick 実行、信号情報:', {
           timestamp: new Date().toISOString(),
@@ -18279,6 +18534,7 @@
     const btnCancelCatchFormInEdit = document.getElementById('btnCancelCatchFormInEdit');
     if (btnCancelCatchFormInEdit) {
       btnCancelCatchFormInEdit.onclick = () => {
+        discardCatchFormRecovery();
         // ★追加（v1.5.5デバッガー）：キャンセルボタンクリックを追跡
         const stateBefore = getEditCatchState();
         console.log('[DEBUGGER] btnCancelCatchFormInEdit.onclick 実行前:', {
@@ -18386,12 +18642,11 @@
             location_lat: catchForm.location_lat ?? null,
             location_lng: catchForm.location_lng ?? null,
             
-            // ★追加：天気情報（釣行の開始天気から初期設定）
-            wx_temp: draft.start_weather?.temp ?? null,
-            wx_wind_speed: draft.start_weather?.wind_speed ?? null,
-            wx_wind_deg: draft.start_weather?.wind_deg ?? null,
-            wx_main: draft.start_weather?.weather_main ?? null,
-            wx_desc: draft.start_weather?.weather_description ?? null,
+            wx_temp: null,
+            wx_wind_speed: null,
+            wx_wind_deg: null,
+            wx_main: null,
+            wx_desc: null,
             
             // ★追加：潮汐情報（後で補完）
             tide_trend: null,  // ★潮汐ロジックで補完予定
@@ -18407,7 +18662,7 @@
             water_temp_time: draft.start_water_temp?.date ?? null,
             
             // 写真
-            weather: draft.weather || null,
+            weather: null,
             photoFileId: null,
             photoDriveUrl: null,
             photoDriveThumbUrl: null
@@ -18440,13 +18695,22 @@
               newCatch.timestamp = nowIsoLocal();
             }
           }
+
+          const previousCatch = isEditing && editingIndex >= 0 ? draft.catches[editingIndex] : null;
+          const catchLat = newCatch.location_lat ?? newCatch.exif_lat ?? draft.lat;
+          const catchLng = newCatch.location_lng ?? newCatch.exif_lng ?? draft.lng;
+          const previousLat = previousCatch?.location_lat ?? previousCatch?.exif_lat ?? draft.lat;
+          const previousLng = previousCatch?.location_lng ?? previousCatch?.exif_lng ?? draft.lng;
+          newCatch.weather_context_changed = !newCatch.timestamp || !previousCatch
+            || previousCatch.timestamp !== newCatch.timestamp || previousLat !== catchLat || previousLng !== catchLng;
         
         // ★修正：写真のアップロード処理（新規作成時、編集時の両方で写真変更可能）
-        if (photoInput && photoInput.files && photoInput.files.length > 0) {
+        if ((photoInput && photoInput.files && photoInput.files.length > 0) || restoredEditCatchPhoto) {
           // 新規作成または編集時に新しい写真が選択されている場合
-          const file = photoInput.files[0];
+          const file = photoInput?.files?.[0] || restoredEditCatchPhoto;
           try {
             const photoResult = await uploadPhotoToDrive(file);
+            if (!photoResult?.fileId) throw new Error('写真の保存結果を確認できませんでした');
             if (photoResult) {
               newCatch.photoFileId = photoResult.fileId || null;
               newCatch.photoDriveUrl = photoResult.viewUrl || null;
@@ -18455,6 +18719,7 @@
             }
           } catch (ex) {
             console.warn('[EditModal] Photo upload failed:', ex?.message || ex);
+            throw new Error('写真のアップロードに失敗しました: ' + (ex?.message || ex));
           }
         } else if (isEditing && editingIndex >= 0 && editingIndex < draft.catches.length) {
           // 編集時で新しい写真が選択されていない場合は既存写真を保持
@@ -18520,11 +18785,11 @@
           
           // ★天気情報を補完するロジック（submitCatch と同じ）
           console.log('[EditModal] Weather check - draft.lat:', draft.lat, 'draft.lng:', draft.lng, 'type check:', typeof draft.lat === 'number' && typeof draft.lng === 'number');
-          if (typeof draft.lat === 'number' && typeof draft.lng === 'number') {
+          if (newCatch.timestamp && typeof catchLat === 'number' && typeof catchLng === 'number') {
             console.log('[EditModal] Entering weather fetch block, lat:', draft.lat, 'lng:', draft.lng);
             try {
               console.log('[EditModal] About to call fetchWeather...');
-              const wx = await fetchWeather(draft.lat, draft.lng);
+              const wx = await fetchWeather(catchLat, catchLng, newCatch.timestamp);
               console.log('[EditModal] fetchWeather returned:', wx);
               if (wx) {
                 console.log('[EditModal] Weather object is truthy, assigning fields...');
@@ -18577,7 +18842,7 @@
           if (isEditing && editingIndex >= 0 && editingIndex < draft.catches.length) {
             // ★編集モード：既存釣果を上書き
             const existingCatch = draft.catches[editingIndex];
-            if (!photoInput.files || !photoInput.files.length) {
+            if ((!photoInput.files || !photoInput.files.length) && !restoredEditCatchPhoto) {
               if (newCatch.exif_date == null) newCatch.exif_date = existingCatch.exif_date ?? null;
               if (newCatch.exif_date_formatted == null) newCatch.exif_date_formatted = existingCatch.exif_date_formatted ?? null;
               if (newCatch.exif_lat == null) newCatch.exif_lat = existingCatch.exif_lat ?? null;
@@ -18609,6 +18874,7 @@
           resetEditCatchState();
           
           // フォームをクリアして隠す
+          discardCatchFormRecovery();
           setDateTimeSelectorValue(editFormCatchTime, '');
           document.getElementById('editFormCatchSpecies').value = '';
           document.getElementById('editFormCatchSize').value = '';
@@ -19110,6 +19376,10 @@
         alert('終了日時は必須です。正しい形式で入力してください。');
         return;
       }
+      if (formStartedAt && formEndedAt && new Date(formStartedAt) > new Date(formEndedAt)) {
+        alert('終了日時は開始日時以降を選択してください。');
+        return;
+      }
       if (latInvalid || lngInvalid || formLat === null || formLng === null) {
         alert('釣り場所は必須です。Googleマップから場所を選択してください。');
         return;
@@ -19261,8 +19531,7 @@
             hasEndWeather: !!draft.end_weather
           });
         } catch (e) {
-          draft.end_weather = null;
-          LOG.app('[TripEdit] end_weather recalculation failed; cleared stale value', {
+          LOG.app('[TripEdit] end_weather recalculation failed; previous value retained', {
             error: e?.message || String(e)
           });
         }
@@ -19281,6 +19550,7 @@
       // ★修正：ボタンハンドラ内でオーバーレイは既に表示されているため、ここからはアップロード処理のみ実行
       try {
         const uploadResult = await uploadTripToSpreadsheet(draft);
+        clearSavedTideCache(draft);
         await applyEditedTripToSessionCaches(draft, uploadResult?.payloadUsed || null);
         alert('釣行データを上書き保存しました');
         
@@ -19288,13 +19558,15 @@
         document.body.style.overflow = 'auto';
         tripEditModal.classList.add('hidden');
         showTripEditBottomButtons();
-        tripEditSessionActive = false;
-        clearTripEditSessionState();
+        const wasEditingPastTrip = !!tripEditPreviousDraft;
+        finishTripEditSession();
         
         showView('trips');
         
-        draft = { tripId: uuid(), status: 'idle', catches: [], tide_daily_cache: {}, start_water_temp: null, memo: null };
-        saveDraft(draft);
+        if (!wasEditingPastTrip) {
+          draft = { tripId: uuid(), status: 'idle', catches: [], tide_daily_cache: {}, start_water_temp: null, memo: null };
+          saveDraft(draft);
+        }
         
         // ★修正：成功時もボタンを再有効化（汎用関数を使用）
         setTripEditModalElementsEnabled(true);
@@ -19425,6 +19697,7 @@
           ];
 
           for (const field of fallbackKeys) {
+            if (editedCatch.weather_context_changed && field.startsWith('wx_')) continue;
             if (!hasValue(patched[field]) && hasValue(baseCatch[field])) {
               patched[field] = baseCatch[field];
             }
@@ -19452,6 +19725,11 @@
         // 既存トリップの更新アクションを指定
         const editedPayload = buildTripPayload(tripData, 'update');
         const payload = buildMergedUpdatePayload(tripEditOriginalRaw, editedPayload);
+        const signature = JSON.stringify({ ...payload, request_id: null });
+        if (!lastTripEditRequest || lastTripEditRequest.signature !== signature) {
+          lastTripEditRequest = { signature, requestId: uuid() };
+        }
+        payload.request_id = lastTripEditRequest.requestId;
 
         LOG.app('[Upload] payload ready', { 
           action: payload.action,
@@ -19475,10 +19753,12 @@
           throw new Error(`HTTP ${response.status}: ${text.slice(0,200)}`);
         }
 
-        let result = {};
-        try { result = JSON.parse(text); } catch(pe) {}
+        let result;
+        try { result = JSON.parse(text); } catch(pe) {
+          throw new Error('保存先から不正な応答を受け取りました');
+        }
 
-        if (!result || result.ok === false) {
+        if (result?.ok !== true) {
           const msg = result?.error || 'GAS update failed';
           throw new Error(msg);
         }
@@ -19539,6 +19819,171 @@
       });
     })();
 
+    let activeCatchRecoveryKey = null;
+    let catchRecoveryWrites = Promise.resolve();
+    let catchRecoveryWarningShown = false;
+
+    function catchRecoveryStoreOperation(mode, operation) {
+      return initIndexedDB().then(database => new Promise((resolve, reject) => {
+        const tx = database.transaction(CATCH_RECOVERY_STORE, mode);
+        const request = operation(tx.objectStore(CATCH_RECOVERY_STORE));
+        tx.oncomplete = () => resolve(request?.result);
+        tx.onerror = tx.onabort = () => reject(tx.error || new Error('釣果入力の保存に失敗しました'));
+      }));
+    }
+
+    function queueCatchRecoveryOperation(operation) {
+      catchRecoveryWrites = catchRecoveryWrites.then(operation).then(() => {
+        catchRecoveryWarningShown = false;
+      }, err => {
+        console.error('[CatchRecovery] storage failed:', err);
+        if (!catchRecoveryWarningShown) {
+          catchRecoveryWarningShown = true;
+          showError('釣果入力を端末に保存できません。再起動後に復元できない可能性があります。');
+        }
+      });
+    }
+
+    function saveCatchFormRecovery() {
+      const inline = document.getElementById('editCatchFormSection');
+      const kind = !catchModal.classList.contains('hidden') ? 'catch'
+        : !photoUploadModal.classList.contains('hidden') ? 'photo'
+        : tripEditSessionActive && !inline.classList.contains('hidden') ? 'inline' : null;
+      if (!kind || !draft?.tripId) return;
+      try {
+        if (tripEditSessionActive) saveTripEditSessionState();
+        const ids = kind === 'inline'
+          ? ['editFormCatchSpecies', 'editFormCatchSize', 'editFormCatchWeight', 'editFormCatchMethod', 'editFormLocationSelect', 'editFormCustomLat', 'editFormCustomLng']
+          : ['inpSpecies', 'inpSize', 'inpWeight', 'inpMethod', 'catchLocationSelect', 'catchCustomLat', 'catchCustomLng'];
+        const fields = Object.fromEntries(ids.map(id => [id, document.getElementById(id).value]));
+        const input = kind === 'inline' ? editFormCatchPhoto : kind === 'photo' ? manualPhotoInput : inpPhoto;
+        const fallbackFile = kind === 'inline' ? restoredEditCatchPhoto : kind === 'photo' ? restoredManualPhoto : restoredCatchPhoto;
+        const key = activeCatchRecoveryKey || `catch:${uuid()}`;
+        activeCatchRecoveryKey = key;
+        const snapshot = {
+          key, kind, savedAt: Date.now(), tripId: String(draft.tripId),
+          parentKey: tripEditSessionActive ? activeEditSessionStorageKey : activeDraftStorageKey,
+          isTripEdit: tripEditSessionActive,
+          fields,
+          time: getDateTimeSelectorValue(kind === 'inline' ? editFormCatchTime : inpCatchTime),
+          timeReadOnly: inpCatchTime.querySelector('[data-part="trigger"]').disabled,
+          catchForm: JSON.parse(JSON.stringify(catchForm)),
+          catchFormSnapshot: catchFormSnapshot ? JSON.parse(JSON.stringify(catchFormSnapshot)) : null,
+          manualMetadata: manualCatchPhotoMetadata ? JSON.parse(JSON.stringify(manualCatchPhotoMetadata)) : null,
+          editMode, editingId, manualCatchMode,
+          editCatchState: getEditCatchState(),
+          returnToTripEdit: !!window._returnToTripEditAfterCatch,
+          file: input?.files?.[0] || fallbackFile || null
+        };
+        queueCatchRecoveryOperation(() => catchRecoveryStoreOperation('readwrite', store => store.put(snapshot)));
+      } catch (err) {
+        console.error('[CatchRecovery] snapshot failed:', err);
+        showError('釣果入力を端末に保存できません: ' + (err?.message || err));
+      }
+    }
+
+    function discardCatchFormRecovery() {
+      const key = activeCatchRecoveryKey;
+      activeCatchRecoveryKey = null;
+      restoredCatchPhoto = restoredEditCatchPhoto = restoredManualPhoto = null;
+      if (key) queueCatchRecoveryOperation(() => catchRecoveryStoreOperation('readwrite', store => store.delete(key)));
+    }
+
+    async function offerCatchFormRecovery() {
+      try {
+        const records = await catchRecoveryStoreOperation('readonly', store => store.getAll());
+        const parentKey = tripEditSessionActive ? activeEditSessionStorageKey : activeDraftStorageKey;
+        const matches = records.filter(record => record.parentKey === parentKey
+          && record.tripId === String(draft.tripId) && record.isTripEdit === tripEditSessionActive)
+          .sort((a, b) => b.savedAt - a.savedAt);
+        for (const saved of matches) {
+          if (!['catch', 'inline', 'photo'].includes(saved.kind) || !saved.catchForm || !saved.fields) {
+            throw new Error('保存された釣果入力の形式が不正です');
+          }
+          if (!confirm('入力途中の釣果を復元しますか？\n復元しない場合も端末内に残り、次回起動時に再度選択できます。')) continue;
+          activeCatchRecoveryKey = saved.key;
+          catchForm = saved.catchForm;
+          catchFormSnapshot = saved.catchFormSnapshot;
+          editMode = !!saved.editMode;
+          editingId = saved.editingId || null;
+          manualCatchMode = !!saved.manualCatchMode;
+          manualCatchPhotoMetadata = saved.manualMetadata;
+          window._returnToTripEditAfterCatch = !!saved.returnToTripEdit;
+          setEditCatchState(!!saved.editCatchState?.isEditing, saved.editCatchState?.editingIndex ?? -1);
+          const isInline = saved.kind === 'inline';
+          if (saved.kind !== 'photo') {
+            const userSelectedLocation = catchForm.userSelectedLocation;
+            restoreCatchLocationSelection(catchForm, catchForm.location_candidates || [], isInline);
+            for (const [id, value] of Object.entries(saved.fields)) {
+              const element = document.getElementById(id);
+              if (element && element.type !== 'file') element.value = value;
+            }
+            const location = customLocationElements(isInline);
+            const isCustom = location.select.value === CUSTOM_LOCATION_VALUE;
+            location.container.classList.toggle('hidden', !isCustom);
+            if (isCustom) syncCustomLocation(isInline);
+            catchForm.userSelectedLocation = userSelectedLocation;
+            setDateTimeSelectorValue(isInline ? editFormCatchTime : inpCatchTime, saved.time || '');
+            if (!isInline) setDateTimeSelectorReadOnly(inpCatchTime, !!saved.timeReadOnly);
+          }
+          if (saved.kind === 'catch') {
+            restoredCatchPhoto = saved.file || null;
+            modalTitle.textContent = editMode ? '釣果を編集' : (manualCatchMode ? '手動で釣果を追加' : '釣果を追加');
+            photoFieldWrapper.classList.toggle('hidden', !!manualCatchPhotoMetadata);
+            if (tripEditSessionActive) {
+              tripEditModal.classList.add('hidden');
+              hideTripEditBottomButtons();
+            } else {
+              showView('record');
+            }
+            catchModal.classList.remove('hidden');
+          } else if (isInline) {
+            restoredEditCatchPhoto = saved.file || null;
+            document.getElementById('editCatchFormSection').classList.remove('hidden');
+          } else {
+            restoredManualPhoto = saved.file || null;
+            if (tripEditSessionActive) {
+              tripEditModal.classList.add('hidden');
+              hideTripEditBottomButtons();
+            } else {
+              showView('record');
+            }
+            photoUploadModal.classList.remove('hidden');
+          }
+          const preview = isInline ? document.getElementById('editFormCatchPhotoPreview')
+            : saved.kind === 'photo' ? manualPhotoPreviewImg : imgPreview;
+          const previewUrl = saved.file ? await fileToDataURL(saved.file)
+            : (saved.manualMetadata?.previewDataUrl || saved.catchForm.photoPreviewUrl || '');
+          if (preview && previewUrl) {
+            preview.src = previewUrl;
+            preview.classList.remove('hidden');
+            if (saved.kind === 'photo') manualPhotoPreview.classList.remove('hidden');
+          }
+          document.body.style.overflow = 'hidden';
+          return;
+        }
+      } catch (err) {
+        console.error('[CatchRecovery] restore failed:', err);
+        alert('釣果入力を復元できません。保存データは端末内に残っています: ' + (err?.message || err));
+      }
+    }
+
+    for (const container of [catchModal, photoUploadModal, document.getElementById('editCatchFormSection')]) {
+      for (const eventName of ['input', 'change']) {
+        container.addEventListener(eventName, event => {
+          if (event.target === inpPhoto) restoredCatchPhoto = null;
+          if (event.target === editFormCatchPhoto) restoredEditCatchPhoto = null;
+          if (event.target === manualPhotoInput) restoredManualPhoto = null;
+          saveCatchFormRecovery();
+        });
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      await draftInitPromise;
+      offerTripEditRecovery();
+      await offerCatchFormRecovery();
+    });
   </script>
 
   <!-- ★追加：エラー・通知表示エリア -->

@@ -69,6 +69,11 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
 
+  if (new URL(request.url).pathname === '/api/tripRaw') {
+    event.respondWith(fetch(request));
+    return;
+  }
+
   // 非GETはキャッシュ対象外（POSTをcache.putすると例外になる）
   if (request.method !== 'GET') {
     event.respondWith(
