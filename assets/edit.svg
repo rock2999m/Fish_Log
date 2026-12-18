@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <g fill="currentColor" transform="translate(-2.08 -2.08) scale(.11) rotate(45 128 128)">
+    <path d="M104 60V47C104 39.3 110.3 33 118 33H138C145.7 33 152 39.3 152 47V60Z"/>
+    <rect x="104" y="67" width="48" height="12" rx="2"/>
+    <path fill-rule="evenodd" d="M104 86H152V181H104ZM124 98V166Q124 170 128 170Q132 170 132 166V98Q132 94 128 94Q124 94 124 98Z"/>
+    <path d="M106 188H150L138 211H118Z"/>
+    <path d="M121 218H135L128 233Z"/>
+  </g>
+</svg>
