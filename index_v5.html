@@ -48,16 +48,16 @@
     })();
   </script>
   <meta name="description" content="釣行の記録、釣果の管理、潮汐情報の自動取得ができるPWAアプリケーション" />
-  <link rel="manifest" href="./manifest_v5.json?v=5.0.3">
+  <link rel="manifest" href="./manifest_v5.json?v=5.0.4">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" type="image/png" href="./icon-192.png" sizes="192x192">
   <link rel="icon" type="image/png" href="./icon-512.png" sizes="512x512">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Fishing Log">
-  <!-- ★Version: 5.0.3 - 釣行操作と地点・水温の改善 -->
-  <!-- ★Updates: ホーム・タイムラインの操作改善、地点と水温の管理を修正 -->
-  <title>Fishing Log V5.0.3（PWAフロント / コンパクトUI）</title>
+  <!-- ★Version: 5.0.4 - 保存・復元と写真・日時の改善 -->
+  <!-- ★Updates: 保存・再送の安全性、写真アップロードと日時入力を改善 -->
+  <title>Fishing Log V5.0.4（PWAフロント / コンパクトUI）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="./assets/icons.css?v=1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1193,7 +1193,7 @@
         </div>
         <h1 class="absolute left-1/2 -translate-x-1/2 text-center text-[25px] font-bold whitespace-nowrap pointer-events-none">Fishing Log</h1>
         <div class="shrink-0 text-xs text-slate-500 font-semibold">
-          <span id="versionInfo">V5.0.3</span>
+          <span id="versionInfo">V5.0.4</span>
         </div>
       </div>
     </div>
@@ -5933,7 +5933,7 @@
     // ===== PWA: Service Worker 登録 =====
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw_v5.js?v=5.0.3', {
+        navigator.serviceWorker.register('./sw_v5.js?v=5.0.4', {
           scope: './'
         })
           .then(registration => {
@@ -13095,20 +13095,28 @@
       if (!file) return;
       const form = catchForm;
       const version = ++photoSelectionVersion;
+      const timeGroup = isEditModal ? editFormCatchTime : inpCatchTime;
+      let timeEdited = false;
+      const markTimeEdited = () => { timeEdited = true; };
+      timeGroup.addEventListener('input', markTimeEdited);
       
       try {
         const exifDate = await extractExifDate(file);
-        const exifGps = await extractExifGps(file);
         if (form !== catchForm || version !== photoSelectionVersion) return;
         
         // ★修正：draft形式で保存（draft.catchesと同じ構造）
         if (exifDate) {
           catchForm.exif_date = exifDate;
           catchForm.exif_date_formatted = formatExifDateString(exifDate);
+          const dateTimeValue = exifDateToSelectorValue(exifDate);
+          if (dateTimeValue && !timeEdited) setDateTimeSelectorValue(timeGroup, dateTimeValue);
         } else {
           catchForm.exif_date = null;
           catchForm.exif_date_formatted = null;
         }
+
+        const exifGps = await extractExifGps(file);
+        if (form !== catchForm || version !== photoSelectionVersion) return;
         
         if (exifGps && Number.isFinite(exifGps.lat) && exifGps.lat >= -90 && exifGps.lat <= 90
             && Number.isFinite(exifGps.lng) && exifGps.lng >= -180 && exifGps.lng <= 180) {
@@ -13144,6 +13152,9 @@
         if (form === catchForm && version === photoSelectionVersion) saveCatchFormRecovery();
       } catch (err) {
         console.warn('[Photo] EXIF parse failed:', err);
+        if (form === catchForm && version === photoSelectionVersion) saveCatchFormRecovery();
+      } finally {
+        timeGroup.removeEventListener('input', markTimeEdited);
       }
     }
 
@@ -13607,7 +13618,7 @@
         // ★修正：初期段階では現在時刻を補完しない（写真処理後に決定する）
         // whenLocal = nowIsoLocal(); ← 削除（EXIF 優先を可能にするため）
       }
-      if (manualMetadata?.timestamp) {
+      if (!whenLocal && manualMetadata?.timestamp) {
         whenLocal = manualMetadata.timestamp;
       }
       if (treatAsManual && !editMode) {
@@ -15825,6 +15836,13 @@
       return `${y}-${mo}-${d}T${hh}:${mi}:00+09:00`;
     }
 
+    function exifDateToSelectorValue(exifLocal) {
+      const iso = exifDateToJstIso(exifLocal);
+      if (!iso) return '';
+      const value = `${iso.slice(0, 10).replace(/-/g, '/')} ${iso.slice(11, 16)}`;
+      return parseDateTimeSelectorValue(value) ? value : '';
+    }
+
     // ★追加：EXIF日付文字列をローカル表記にフォーマット（Invalid Date回避）
     function formatExifDateString(exifDateStr) {
       if (!exifDateStr || typeof exifDateStr !== 'string') return null;
@@ -16320,19 +16338,20 @@
         }
       }
       if (inpCatchTime) {
-        if (metadata?.timestamp) {
+        const exifValue = exifDateToSelectorValue(metadata?.exifDate);
+        if (exifValue) {
+          setDateTimeSelectorValue(inpCatchTime, exifValue);
+        } else if (metadata?.timestamp) {
           const parsed = new Date(metadata.timestamp);
           if (!isNaN(parsed.getTime())) {
             setDateTimeSelectorValue(inpCatchTime, toLocalInputValue(parsed));
-            setDateTimeSelectorReadOnly(inpCatchTime, true);
           } else {
             setDateTimeSelectorValue(inpCatchTime, '');
-            setDateTimeSelectorReadOnly(inpCatchTime, false);
           }
         } else {
           setDateTimeSelectorValue(inpCatchTime, '');
-          setDateTimeSelectorReadOnly(inpCatchTime, false);
         }
+        setDateTimeSelectorReadOnly(inpCatchTime, false);
       }
 
       inpSpecies.value = '';
@@ -18685,7 +18704,7 @@
       };
     }
     
-    // 写真プレビュー + EXIF から日時を補完
+    // 写真プレビュー
     const editFormCatchPhoto = document.getElementById('editFormCatchPhoto');
     if (editFormCatchPhoto) {
       editFormCatchPhoto.addEventListener('change', async (e) => {
@@ -18699,33 +18718,6 @@
           };
           reader.readAsDataURL(file);
           
-          // EXIF から日時を抽出して日時フィールドに補完
-          try {
-            const exifDate = await extractExifDate(file);
-            console.log('[EditModal] EXIF date extracted:', exifDate);
-              if (exifDate) {
-                // EXIF 日時形式: "YYYY:MM:DD HH:MM:SS"
-                const [datePart, timePart] = exifDate.split(' ');
-                if (datePart && timePart) {
-                  const [y, mo, d] = datePart.split(':');
-                  const [hh, mm, ss] = timePart.split(':');
-                  const dt = new Date(
-                    Number(y),
-                    Number(mo) - 1,
-                    Number(d),
-                    Number(hh),
-                    Number(mm),
-                    Number(ss || '0')
-                  );
-                  const timeInput = document.getElementById('editFormCatchTime');
-                  if (timeInput && !getDateTimeSelectorValue(timeInput) && !isNaN(dt.getTime())) {
-                    setDateTimeSelectorValue(timeInput, toLocalInputValue(dt));
-                  }
-                }
-              }
-          } catch (err) {
-            console.warn('[EditModal] Failed to extract EXIF date:', err);
-          }
           saveCatchFormRecovery();
         }
       });
@@ -20160,7 +20152,7 @@
             if (isCustom) syncCustomLocation(isInline);
             catchForm.userSelectedLocation = userSelectedLocation;
             setDateTimeSelectorValue(isInline ? editFormCatchTime : inpCatchTime, saved.time || '');
-            if (!isInline) setDateTimeSelectorReadOnly(inpCatchTime, !!saved.timeReadOnly);
+            if (!isInline) setDateTimeSelectorReadOnly(inpCatchTime, !!saved.timeReadOnly && !manualCatchPhotoMetadata);
           }
           if (saved.kind === 'catch') {
             restoredCatchPhoto = saved.file || null;
