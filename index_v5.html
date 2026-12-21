@@ -6049,6 +6049,7 @@
     // ===== 釣行ドラフト =====
     const LS_KEY='fishtrip_draft_v1';
     const TRIP_EDIT_SESSION_KEY = 'fishtrip_trip_edit_session_v1';
+    const ENABLE_STARTUP_RECOVERY = false;
     // ★修正：UUID 生成を堅牢化（crypto.randomUUID 利用可能なら優先、fallback は UUIDv4 パターン）
     const uuid = () => {
       if (crypto?.randomUUID) return crypto.randomUUID();
@@ -6120,6 +6121,7 @@
         tideImageRegionId: null,       // ★追加：潮流画像取得リージョンID
         updatedAt: new Date().toISOString() 
       };
+      if (!ENABLE_STARTUP_RECOVERY) return normalizeDraftTopics(defaultDraft);
       
       try {
         // 【1】localStorage から取得を試みる
@@ -6792,21 +6794,23 @@
       async function restore() {
         if (!db) return;
         const all = await getAllRecords();
-        const protectedTripIds = new Set();
-        try {
-          for (const key of storedRecoveryKeys(LS_KEY)) {
-            const saved = JSON.parse(localStorage.getItem(key));
-            if (saved?.tripId) protectedTripIds.add(String(saved.tripId));
-          }
-        } catch (e) {
-          console.warn('[GPS] Could not inspect saved drafts; retaining GPS records:', e);
-          for (const r of all) protectedTripIds.add(String(r.tripId));
-        }
         const activeTrip = tripEditPreviousDraft || draft;
-        for (const r of all) {
-          if (r.uploadStatus === 'none' && Date.now() - (r.createdAt || 0) > STALE_RECORD_MS
-              && r.tripId !== activeTrip?.tripId && !protectedTripIds.has(String(r.tripId))) {
-            await delRecord(r.tripId);
+        if (ENABLE_STARTUP_RECOVERY) {
+          const protectedTripIds = new Set();
+          try {
+            for (const key of storedRecoveryKeys(LS_KEY)) {
+              const saved = JSON.parse(localStorage.getItem(key));
+              if (saved?.tripId) protectedTripIds.add(String(saved.tripId));
+            }
+          } catch (e) {
+            console.warn('[GPS] Could not inspect saved drafts; retaining GPS records:', e);
+            for (const r of all) protectedTripIds.add(String(r.tripId));
+          }
+          for (const r of all) {
+            if (r.uploadStatus === 'none' && Date.now() - (r.createdAt || 0) > STALE_RECORD_MS
+                && r.tripId !== activeTrip?.tripId && !protectedTripIds.has(String(r.tripId))) {
+              await delRecord(r.tripId);
+            }
           }
         }
         if (activeTrip?.status === 'active' && activeTrip.gps_logging?.enabled) {
@@ -7071,7 +7075,7 @@
         console.log('[Init] CONFIG initialization complete, SHEET_ID:', SHEET_ID || '(not set)');
         
         await initIndexedDB();
-        if (draftLocalLoadFailed && draft === startupDraft) {
+        if (ENABLE_STARTUP_RECOVERY && draftLocalLoadFailed && draft === startupDraft) {
           const backups = await new Promise((resolve, reject) => {
             const tx = db.transaction(STORE_NAME, 'readonly');
             const request = tx.objectStore(STORE_NAME).getAll();
@@ -7092,11 +7096,13 @@
             }
           }
         }
-        const idbDraft = await loadDraftFromIndexedDB(startupDraft.tripId);
-        if (idbDraft && new Date(idbDraft.updatedAt) > new Date(startupDraft.updatedAt || 0)) {
-          console.log('[Init] Using newer IndexedDB version');
-          if (draft === startupDraft) draft = idbDraft;
-          else if (tripEditPreviousDraft === startupDraft) tripEditPreviousDraft = idbDraft;
+        if (ENABLE_STARTUP_RECOVERY) {
+          const idbDraft = await loadDraftFromIndexedDB(startupDraft.tripId);
+          if (idbDraft && new Date(idbDraft.updatedAt) > new Date(startupDraft.updatedAt || 0)) {
+            console.log('[Init] Using newer IndexedDB version');
+            if (draft === startupDraft) draft = idbDraft;
+            else if (tripEditPreviousDraft === startupDraft) tripEditPreviousDraft = idbDraft;
+          }
         }
 
         try { await GpsLogger.init(); } catch (gpsErr) { console.warn('[Init] GpsLogger init failed:', gpsErr); }
@@ -20208,6 +20214,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', async () => {
+      if (!ENABLE_STARTUP_RECOVERY) return;
       await draftInitPromise;
       offerTripEditRecovery();
       await offerCatchFormRecovery();
