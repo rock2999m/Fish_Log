@@ -1,0 +1,28 @@
+.icon {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  vertical-align: middle;
+  background-color: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.icon.icon-small { width: 16px; height: 16px; }
+.icon.icon-medium { width: 20px; height: 20px; }
+.icon.icon-search { width: 19px; height: 19px; }
+.icon.icon-settings,
+.icon.icon-theme { width: 22px; height: 22px; }
+.icon.icon-nav { width: 29px; height: 29px; }
+
+.icon-catch { --icon: url("./catch.svg"); }
+.icon-dark-mode { --icon: url("./dark-mode.svg"); }
+.icon-delete { --icon: url("./delete.svg"); }
+.icon-edit { --icon: url("./edit.svg"); }
+.icon-home { --icon: url("./home.svg"); }
+.icon-light-mode { --icon: url("./light-mode.svg"); }
+.icon-search { --icon: url("./search.svg"); }
+.icon-settings { --icon: url("./settings.svg"); }
+.icon-trip { --icon: url("./trip.svg"); }
+.icon-upload { --icon: url("./upload.svg"); }
