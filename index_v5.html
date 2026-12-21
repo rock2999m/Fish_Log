@@ -3079,10 +3079,12 @@
       });
       dialog.querySelector('[data-action="cancel"]').addEventListener('click', () => dialog.close());
       dialog.querySelector('[data-action="clear"]').addEventListener('click', () => {
+        const previousValue = getDateTimeSelectorValue(group);
         setDateTimeSelectorValue(group, '');
         group.dispatchEvent(new Event('input', { bubbles: true }));
         group.dispatchEvent(new Event('change', { bubbles: true }));
         dialog.close();
+        group.dispatchEvent(new CustomEvent('datetimeconfirmed', { detail: { previousValue } }));
       });
       dialog.querySelector('[data-action="confirm"]').addEventListener('click', () => {
         const hour = updateWheel(hourWheel);
@@ -3103,17 +3105,21 @@
           error.classList.remove('hidden');
           return;
         }
+        const previousValue = getDateTimeSelectorValue(group);
         setDateTimeSelectorValue(group, value);
         group.dispatchEvent(new Event('input', { bubbles: true }));
         group.dispatchEvent(new Event('change', { bubbles: true }));
         dialog.close();
+        group.dispatchEvent(new CustomEvent('datetimeconfirmed', { detail: { previousValue } }));
       });
 
       return {
         open(target){
           group = target;
           dialog.querySelector('#dateTimePickerTitle').textContent = group.getAttribute('aria-label') || '日時を選択';
-          const raw = getDateTimeSelectorValue(group);
+          const value = getDateTimeSelectorValue(group);
+          const startLimit = group.id === 'inpTripEnd' && !value ? getDateTimeSelectionLimit(group) : null;
+          const raw = startLimit ? toLocalInputValue(startLimit.date) : value;
           const timeOnly = group.dataset.timeOnly === 'true';
           dateFields.classList.toggle('hidden', timeOnly);
           const match = raw.match(/^(\d{4}|----)\/(\d{2}|--)\/(\d{2}|--) (\d{2}:\d{2}|--:--)$/);
@@ -6020,7 +6026,7 @@
 
     async function loadDraftFromIndexedDB(tripId) {
       if (!db) return null;
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readonly');
         const store = tx.objectStore(STORE_NAME);
         const request = store.get(tripId);
@@ -6035,7 +6041,7 @@
 
         request.onerror = () => {
           console.warn('[IndexedDB] Load failed:', request.error);
-          resolve(null);
+          reject(request.error || new Error('釣行データの読み込みに失敗しました'));
         };
       });
     }
@@ -6097,6 +6103,8 @@
       // }
     ];
     
+    let draftLocalLoadFailed = false;
+    let draftRecoveredFromIndexedDB = false;
     // ドラフト読み込みのフォールバック実装
     const loadDraft = () => {
       const defaultDraft = { 
@@ -6168,6 +6176,7 @@
           return normalizeDraftTopics(loadedDraft);
         }
       } catch (e) {
+        draftLocalLoadFailed = true;
         console.warn('[Draft] localStorage load failed:', e.message);
         alert('保存された釣行データを読み込めません。元のデータは変更していません: ' + e.message);
       }
@@ -6450,21 +6459,21 @@
         req.onerror = () => resolve(undefined);
       });
       const store = (mode) => db.transaction(GPS_LOG_STORE, mode).objectStore(GPS_LOG_STORE);
-      const putRecord = async (rec) => {
+      const putRecord = async (rec, strict = false) => {
         if (!db || !rec) return;
-        try { await idbReq(store('readwrite').put(rec)); } catch (e) { console.warn('[GPS] put failed:', e?.message || e); }
+        try { await idbReq(store('readwrite').put(rec)); } catch (e) { if (strict) throw e; console.warn('[GPS] put failed:', e?.message || e); }
       };
       const getRecord = async (tripId) => {
         if (!db) return null;
         try { return (await idbReq(store('readonly').get(tripId))) || null; } catch { return null; }
       };
-      const getAllRecords = async () => {
+      const getAllRecords = async (strict = false) => {
         if (!db) return [];
-        try { return (await idbReq(store('readonly').getAll())) || []; } catch { return []; }
+        try { return (await idbReq(store('readonly').getAll())) || []; } catch (e) { if (strict) throw e; console.warn('[GPS] read failed:', e); return []; }
       };
-      const delRecord = async (tripId) => {
+      const delRecord = async (tripId, strict = false) => {
         if (!db) return;
-        try { await idbReq(store('readwrite').delete(tripId)); } catch (e) { console.warn('[GPS] delete failed:', e?.message || e); }
+        try { await idbReq(store('readwrite').delete(tripId)); } catch (e) { if (strict) throw e; console.warn('[GPS] delete failed:', e?.message || e); }
       };
 
       // ---- 記録データ ----
@@ -6719,6 +6728,8 @@
           const body = JSON.stringify({
             tripId: rec.tripId,
             fileName: rec.fileName,
+            autoLog: true,
+            expectedKey: `gps-tracks/${rec.tripId}/${rec.fileName}`,
             base64Data: btoa(buildGpx(rec))
           });
           const res = await fetch(`${base}/api/gpsTrack`, {
@@ -6729,7 +6740,10 @@
           });
           if (!res.ok) return false;
           const json = await res.json();
-          return !!json?.ok;
+          if (!json?.ok || json.key !== `gps-tracks/${rec.tripId}/${rec.fileName}`) {
+            throw new Error('GPSログの保存先キーが読み出しキーと一致しません');
+          }
+          return true;
         } catch (e) {
           console.warn('[GPS] upload failed:', e?.message || e);
           return false;
@@ -6737,27 +6751,41 @@
       }
 
       async function flushPending(force = false) {
-        if (flushing || !db) return;
-        if (!force && (isUploading || navigator.onLine === false)) return;
+        if (flushing) return { busy: true };
+        if (!db) {
+          if (force) throw new Error('GPSログの保存先を開けません');
+          return { skipped: true };
+        }
+        if (!force && (isUploading || navigator.onLine === false)) return { skipped: true };
         flushing = true;
         let failed = 0;
+        let maxAttempts = 0;
+        let sent = 0;
         try {
-          const pending = (await getAllRecords()).filter((r) => r.uploadStatus === 'pending');
+          const pending = (await getAllRecords(true)).filter((r) => r.uploadStatus === 'pending');
           for (const rec of pending) {
             if (await uploadRecord(rec)) {
-              await delRecord(rec.tripId);
+              await delRecord(rec.tripId, true);
+              sent++;
             } else {
-              failed = Math.max(failed, (rec.attempts || 0) + 1);
+              failed++;
               rec.attempts = (rec.attempts || 0) + 1;
-              await putRecord(rec);
+              maxAttempts = Math.max(maxAttempts, rec.attempts);
+              await putRecord(rec, true);
             }
           }
+        } catch (error) {
+          if (force) throw error;
+          console.warn('[GPS] pending retry failed:', error);
+          showError('GPSログの送信待ちを処理できませんでした: ' + (error?.message || error));
+          return { error: true };
         } finally {
           flushing = false;
           clearTimeout(retryTimer);
-          if (failed > 0) retryTimer = setTimeout(() => flushPending(), Math.min(30 * 60000, 30000 * Math.pow(2, failed - 1)));
+          if (failed > 0) retryTimer = setTimeout(() => flushPending(), Math.min(30 * 60000, 30000 * Math.pow(2, maxAttempts - 1)));
           updatePendingInfo();
         }
+        return { sent, failed };
       }
 
       // ---- 復元 ----
@@ -6970,9 +6998,21 @@
         if (retry) {
           retry.onclick = async () => {
             note('再送中...');
-            await flushPending(true);
-            updatePendingInfo();
-            note('再送処理が完了しました');
+            try {
+              const result = await flushPending(true);
+              if (result.busy) {
+                note('GPSログの再送は既に実行中です');
+              } else if (result.failed) {
+                const message = `GPSログの再送に失敗しました（成功 ${result.sent}件、未送信 ${result.failed}件）。端末内に保持しています。`;
+                note(message);
+                showError(message);
+              } else {
+                note(`GPSログの再送が完了しました（${result.sent}件）`);
+              }
+            } catch (err) {
+              note('GPSログの再送に失敗しました');
+              showError('GPSログの再送に失敗しました: ' + (err?.message || err));
+            }
           };
         }
         updatePendingInfo();
@@ -7031,6 +7071,27 @@
         console.log('[Init] CONFIG initialization complete, SHEET_ID:', SHEET_ID || '(not set)');
         
         await initIndexedDB();
+        if (draftLocalLoadFailed && draft === startupDraft) {
+          const backups = await new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const request = tx.objectStore(STORE_NAME).getAll();
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error || new Error('釣行の控えを読み込めません'));
+          });
+          const candidates = backups.filter(item => item && item.tripId && (
+            item.status !== 'idle' || item.startedAt || item.endedAt ||
+            (Array.isArray(item.catches) && item.catches.length) ||
+            item.memo || (Array.isArray(item.topics) && item.topics.length)
+          )).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+          for (const backup of candidates) {
+            const label = `${backup.tripId}\n更新: ${backup.updatedAt || '不明'} / 釣果: ${Array.isArray(backup.catches) ? backup.catches.length : 0}件`;
+            if (confirm(`端末内の釣行の控えを復元しますか？\n保存済みの古い控えも含まれる場合があります。\n${label}`)) {
+              draft = normalizeDraftTopics(backup);
+              draftRecoveredFromIndexedDB = true;
+              break;
+            }
+          }
+        }
         const idbDraft = await loadDraftFromIndexedDB(startupDraft.tripId);
         if (idbDraft && new Date(idbDraft.updatedAt) > new Date(startupDraft.updatedAt || 0)) {
           console.log('[Init] Using newer IndexedDB version');
@@ -7046,6 +7107,7 @@
         if (typeof render === 'function') render();
       } catch (err) {
         console.warn('[Init] Failed to load from IndexedDB:', err);
+        showError('端末内の釣行の控えを読み込めませんでした: ' + (err?.message || err));
         if (typeof render === 'function') render();
       }
     })();
@@ -7328,13 +7390,8 @@
         saveDraft(draft);
       }
 
-      // 既存の“追加モーダル”をそのまま利用
-      editMode=false; editingId=null; 
-      catchForm={ id:uuid(), timestamp:nowIsoLocal(), species:'', size_cm:null, weight_g:null, method:'', photoPreviewUrl:undefined };
-      setDateTimeSelectorValue(inpCatchTime, toLocalInputValue(new Date(catchForm.timestamp)));
-      inpSpecies.value=''; inpSize.value=''; inpWeight.value=''; inpMethod.value=''; inpPhoto.value='';
-      imgPreview.src=''; imgPreview.classList.add('hidden');
-      openManualPhotoUploadModal();
+      if (!manualCatchSuppressRecordView) showView('record');
+      openAddCatch();
     }
 
     // ★追加: Cloudinary経由でEXIF(GPS)をフロント側で取得する関数
@@ -8769,11 +8826,23 @@
 
       const chartAll = tideJson?.tide?.chart;
       if (!chartAll) return null;
-      const chart = chartAll[keyDate] || chartAll[`${y}-${m}-${da}`] || chartAll[Object.keys(chartAll).sort().reverse()[0]];
+      const chart = chartAll[keyDate] || chartAll[`${y}-${m}-${da}`];
       if (!chart) return null;
 
       tideChartCache[cacheKey] = chart;
       return { harbor, chart, chartDateKey: keyDate, chartAll };
+    }
+
+    async function getLocationTidePack(trip, lat, lng, time) {
+      const key = dateKeyFromIso(time);
+      const cached = trip.tide_daily_cache?.[key];
+      if (cached?.chart && cached.source_lat === lat && cached.source_lng === lng) return cached;
+      const pack = await getTideChartForDate(lat, lng, time);
+      if (!pack?.chart || !pack.harbor) throw new Error('選択地点の潮汐データを取得できませんでした');
+      const result = { ...pack, source_lat: lat, source_lng: lng };
+      trip.tide_daily_cache = trip.tide_daily_cache || {};
+      trip.tide_daily_cache[key] = result;
+      return result;
     }
 
     // === 釣果時刻の潮位(cm)と傾向 ===
@@ -13541,6 +13610,18 @@
       if (manualMetadata?.timestamp) {
         whenLocal = manualMetadata.timestamp;
       }
+      if (treatAsManual && !editMode) {
+        if (!whenLocal && catchForm.exif_date) whenLocal = exifDateToJstIso(catchForm.exif_date);
+        const hasPosition = (Number.isFinite(catchForm.location_lat) && Number.isFinite(catchForm.location_lng))
+          || (Number.isFinite(catchForm.exif_lat) && Number.isFinite(catchForm.exif_lng))
+          || (Number.isFinite(manualMetadata?.lat) && Number.isFinite(manualMetadata?.lng))
+          || (Number.isFinite(draft.lat) && Number.isFinite(draft.lng));
+        if (!whenLocal || !hasPosition) {
+          hideUploadingOverlay();
+          alert('釣果の日時と位置を入力してください。');
+          return;
+        }
+      }
       catchForm.timestamp = whenLocal;
 
 
@@ -13679,9 +13760,7 @@
         const canProceedByManualInput = hasExifTime && hasManualFallbackPos;
         if ((!hasExifTime || !hasExifPos) && !canProceedByManualInput) {
           hideUploadingOverlay();
-          alert('EXIFの日時または位置情報が不足しています。写真を選び直すか、位置情報付きで手動入力してください。');
-          if (catchModal) catchModal.classList.add('hidden');
-          openManualPhotoUploadModal();
+          alert('釣果の日時と位置を入力してください。');
           return;
         }
       }
@@ -13775,23 +13854,25 @@
         const dkey = dateKeyFromIso(whenLocal);
         let dayChart = null;
 
-        if (draft.tide_daily_cache?.[dkey]?.chart){
+        if (draft.tide_daily_cache?.[dkey]?.chart &&
+            draft.tide_daily_cache[dkey].source_lat === tideCalcLat &&
+            draft.tide_daily_cache[dkey].source_lng === tideCalcLng){
           const chart = draft.tide_daily_cache[dkey].chart;
           const chartAll = draft.tide_daily_cache[dkey].chartAll || null;
           const chartDateKey = draft.tide_daily_cache[dkey].chartDateKey || dkey;
           const info = tideInfoFromChart(chart, whenLocal, chartAll, chartDateKey);
           catchForm.tide_level_cm    = info.level_cm;
           catchForm.tide_trend       = info.trend_text;
-          catchForm.tide_name        = draft.start_tide?.tideName || null;
+          catchForm.tide_name        = chart?.moon?.title || null;
           catchForm.tide_harbor_name =
             draft.tide_daily_cache[dkey]?.harbor?. hn
-            ?? draft.start_tide?.harbor?.hn
             ?? null;
           dayChart = chart;
 
         } else {
           const startKey = draft.start_tide?.chartDateKey;
-          if (startKey && startKey === dkey && draft.start_tide?.chart){
+          if (startKey && startKey === dkey && draft.start_tide?.chart &&
+              draft.start_tide.source_lat === tideCalcLat && draft.start_tide.source_lng === tideCalcLng){
             const chart = draft.start_tide.chart;
             const chartAll = draft.start_tide.chartAll || null;
             const info = tideInfoFromChart(chart, whenLocal, chartAll, startKey);
@@ -13805,26 +13886,28 @@
               harbor: draft.start_tide?.harbor || null,
               chart,
               chartAll: draft.start_tide?.chartAll || null,
-              chartDateKey: draft.start_tide?.chartDateKey || dkey
+              chartDateKey: draft.start_tide?.chartDateKey || dkey,
+              source_lat: tideCalcLat, source_lng: tideCalcLng
             };
             dayChart = chart;
 
           } else {
             try{
-              const pack = await getTideChartForDate(tideCalcLat, tideCalcLng, whenLocal);
+              const pack = await getLocationTidePack(draft, tideCalcLat, tideCalcLng, whenLocal);
               if (pack?.chart){
                 draft.tide_daily_cache = draft.tide_daily_cache || {};
-                draft.tide_daily_cache[dkey] = { harbor: pack.harbor || null, chart: pack.chart, chartAll: pack.chartAll || null, chartDateKey: pack.chartDateKey || dkey };
+                draft.tide_daily_cache[dkey] = pack;
                 const info = tideInfoFromChart(pack.chart, whenLocal, pack.chartAll, pack.chartDateKey);
                 catchForm.tide_level_cm    = info.level_cm;
                 catchForm.tide_trend       = info.trend_text;
                 catchForm.tide_name        = pack.chart?.moon?.title || null;
-                catchForm.tide_harbor_name = pack.harbor?.hn ?? draft.start_tide?.harbor?.hn ?? null;
+                catchForm.tide_harbor_name = pack.harbor?.hn ?? null;
                 dayChart = pack.chart;
                 LOG.app("[Tide] fetched from Tide736", { lat: tideCalcLat, lng: tideCalcLng, dkey });
               }
             }catch(ex){
               console.warn("[Tide] getTideChartForDate failed:", ex?.message || ex);
+              showError('釣果地点の潮汐を取得できませんでした: ' + (ex?.message || ex));
             }
           }
         }
@@ -14277,6 +14360,8 @@
 
     let selectedManualTripLocation = null;
     let manualTripReusingDraft = false;
+    let manualTripDatetimeDraft = null;
+    let manualTripDatetimeContexts = {};
 
     function updateManualTripLocationDisplay(){
       const lat = inpTripLat.value === '' ? NaN : Number(inpTripLat.value);
@@ -14329,6 +14414,16 @@
     [inpTripStart, inpTripEnd, editFormCatchTime, editTripStarted, editTripEnded, inpCatchTime]
       .filter(Boolean)
       .forEach((group) => initDateTimeSelector(group));
+    [editTripStarted, editTripEnded].filter(Boolean).forEach(group => {
+      group.addEventListener('datetimeconfirmed', e => refreshConfirmedTripDatetime(group, e.detail.previousValue, false));
+    });
+    [inpTripStart, inpTripEnd].filter(Boolean).forEach(group => {
+      group.addEventListener('datetimeconfirmed', e => {
+        if (manualTripReusingDraft || e.detail.previousValue) {
+          refreshConfirmedTripDatetime(group, e.detail.previousValue, false);
+        }
+      });
+    });
     [inpLocationStartTime, document.getElementById('inpTopicTime')]
       .filter(Boolean)
       .forEach((group) => initDateTimeSelector(group, true));
@@ -14492,7 +14587,7 @@
           saveDraft(draft);
         }
 
-        await _complementTripDataOnly();
+        await _complementTripDataOnly(false);
         
         // ★追加：メモをdraftに保存（アップロード直前）
         const tripMemoInput = document.getElementById('tripMemoInput');
@@ -14548,6 +14643,11 @@
 
     function clearSavedTideCache(trip) {
       trip.tide_daily_cache = {};
+      clearMemoryTideChartCache();
+    }
+
+    function clearMemoryTideChartCache() {
+      for (const key of Object.keys(tideChartCache)) delete tideChartCache[key];
     }
 
     async function clearQueuedDraftTideCache(item) {
@@ -14837,6 +14937,147 @@
       if (btnEdit) btnEdit.classList.toggle('opacity-70', uploadReviewTimeEditMode);
     }
 
+    async function refreshConfirmedTripDatetime(group, previousValue, isReview) {
+      const value = getDateTimeSelectorValue(group);
+      const isManualForm = group.id === 'inpTripStart' || group.id === 'inpTripEnd';
+      const manualContext = manualTripDatetimeContexts[group.id];
+      const manualPositionChanged = isManualForm && manualContext &&
+        (manualContext.lat !== Number(inpTripLat.value) || manualContext.lng !== Number(inpTripLng.value));
+      if (value === previousValue && !manualPositionChanged) return;
+      if (tripEditSessionSaveTimer) {
+        clearTimeout(tripEditSessionSaveTimer);
+        tripEditSessionSaveTimer = null;
+      }
+      if (isUploading) {
+        setDateTimeSelectorValue(group, previousValue);
+        showError('別の処理が完了してから日時を変更してください。');
+        return;
+      }
+
+      const originalDraft = draft;
+      const target = isManualForm ? manualTripDatetimeDraft : isReview ? (uploadReviewDraftBackup || draft) : draft;
+      const isStart = group.id === 'editTripStarted' || group.id === 'uploadReviewStartInput' || group.id === 'inpTripStart';
+      const parsed = parseDateTimeSelectorValue(value);
+      const latInput = isReview ? null : isManualForm ? inpTripLat : document.getElementById('editTripLat');
+      const lngInput = isReview ? null : isManualForm ? inpTripLng : document.getElementById('editTripLng');
+      const latText = latInput ? String(latInput.value).trim() : '';
+      const lngText = lngInput ? String(lngInput.value).trim() : '';
+      const formLat = latText ? Number(latText) : target.lat;
+      const formLng = lngText ? Number(lngText) : target.lng;
+      const selected = isManualForm && selectedManualTripLocation?.tripId === target.tripId &&
+        selectedManualTripLocation.lat === formLat && selectedManualTripLocation.lng === formLng
+        ? selectedManualTripLocation : null;
+      const useManualSelected = isManualForm && !selected && formLat === target.lat && formLng === target.lng &&
+        target.selected_location_name && Number.isFinite(target.selected_location_lat) && Number.isFinite(target.selected_location_lng);
+      const lat = useManualSelected ? target.selected_location_lat : formLat ?? target.selected_location_lat;
+      const lng = useManualSelected ? target.selected_location_lng : formLng ?? target.selected_location_lng;
+      const waterTrip = selected ? { ...target, selected_location_name: selected.name, selected_location_lat: selected.lat,
+        selected_location_lng: selected.lng, selected_location_code: selected.code } : target;
+
+      if (!parsed || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+        setDateTimeSelectorValue(group, previousValue);
+        showError('日時と釣行地点を正しく指定してください。変更は元に戻しました。');
+        return;
+      }
+
+      const when = toOffsetIsoLocal(parsed);
+      let rollback = null;
+      showUploadingOverlay('変更した日時の情報を取得しています...');
+      try {
+        let next;
+        if (isStart) {
+          const waterPromise = waterTrip.selected_location_name && (!isManualForm || selected || useManualSelected)
+            ? fetchSelectedTripWaterTemp(waterTrip, when).then(result => result.waterTemp)
+            : getWaterTempForManualEntry(lat, lng, when, true);
+          const results = await Promise.allSettled([
+            fetchWeather(lat, lng, when),
+            fetchTideForStart(lat, lng, when),
+            waterPromise
+          ]);
+          const failed = results.find(result => result.status === 'rejected');
+          if (failed) throw failed.reason;
+          const [weather, tide, water] = results.map(result => result.value);
+          const key = dateKeyFromIso(when);
+          const alternateKey = key.split('-').map(Number).join('-');
+          if (!weather || !tide?.harbor || !Array.isArray(tide.chart?.tide) || !tide.chart.tide.length ||
+              ![key, alternateKey].includes(tide.chartDateKey) ||
+              water?.temperature_c === null || water?.temperature_c === undefined ||
+              water.temperature_c === '' || !Number.isFinite(Number(water.temperature_c))) {
+            throw new Error('開始日時の天気・潮汐・水温をすべて取得できませんでした');
+          }
+          next = {
+            startedAt: when,
+            start_weather: weather,
+            start_tide: { ...tide, source_lat: lat, source_lng: lng },
+            start_water_temp: water,
+            tide_daily_cache: {}
+          };
+        } else {
+          const weather = await fetchWeather(lat, lng, when);
+          if (!weather) throw new Error('終了日時の天気を取得できませんでした');
+          next = { endedAt: when, end_weather: weather };
+        }
+        if (draft !== originalDraft || !group.isConnected) {
+          throw new Error('編集中の画面が変更されました');
+        }
+        if (isReview && !isStart) {
+          const previousPending = uploadReviewPendingEndBackup;
+          rollback = () => { uploadReviewPendingEndBackup = previousPending; };
+          uploadReviewPendingEndBackup = { ...(uploadReviewPendingEndBackup || pendingEnd || {}), ...next };
+        } else {
+          const previous = Object.entries(next).map(([key]) => ({
+            key, exists: Object.prototype.hasOwnProperty.call(target, key), value: target[key]
+          }));
+          rollback = () => previous.forEach(({ key, exists, value }) => {
+            if (exists) target[key] = value;
+            else delete target[key];
+          });
+          Object.assign(target, next);
+        }
+        if (isManualForm) {
+          manualTripDatetimeContexts[group.id] = { lat: formLat, lng: formLng };
+        } else if (isReview) {
+          const text = document.getElementById(isStart ? 'uploadReviewStartText' : 'uploadReviewEndText');
+          if (text) text.textContent = fmtLocal(when);
+          const field = document.querySelector(`[data-review-weather="${isStart ? 'start' : 'end'}"]`);
+          if (field) field.textContent = formatWeatherBrief(isStart ? next.start_weather : next.end_weather);
+          if (isStart) {
+            const tideField = document.querySelector('[data-review-weather="tide"]');
+            const waterField = document.querySelector('[data-review-weather="water"]');
+            if (tideField) tideField.textContent = `${next.start_tide.tideName || ''} / ${next.start_tide.trendText || ''}`;
+            if (waterField) waterField.textContent = `${next.start_water_temp.temperature_c}℃${next.start_water_temp.point_name ? `（${next.start_water_temp.point_name}）` : ''}`;
+            let tideWrap = document.getElementById('uploadReviewTideWrap');
+            if (!tideWrap) {
+              tideWrap = document.createElement('div');
+              tideWrap.id = 'uploadReviewTideWrap';
+              tideWrap.className = 'rounded-2xl border border-slate-800 bg-slate-900 p-3';
+              tideWrap.innerHTML = '<div class="text-sm text-slate-300 mb-2"></div><canvas class="w-full h-[260px] bg-slate-950 rounded-lg"></canvas>';
+              document.getElementById('uploadReviewBody').firstElementChild.appendChild(tideWrap);
+            }
+            tideWrap.querySelector('div').textContent = `開始日の潮汐グラフ （${next.start_tide.harbor.hn || ''}） - ${next.start_tide.chartDateKey}`;
+            const canvas = tideWrap.querySelector('canvas');
+            setTimeout(() => drawTideChartOnCanvas(canvas, next.start_tide.chart, target.catches || [], target.startedAt, (uploadReviewPendingEndBackup || pendingEnd)?.endedAt), 0);
+          } else {
+            const canvas = document.querySelector('#uploadReviewTideWrap canvas');
+            if (canvas && target.start_tide?.chart) {
+              setTimeout(() => drawTideChartOnCanvas(canvas, target.start_tide.chart, target.catches || [], target.startedAt, next.endedAt), 0);
+            }
+          }
+        } else {
+          updateEditModalCompData();
+          await saveDraft(draft);
+        }
+      } catch (error) {
+        if (rollback) rollback();
+        setDateTimeSelectorValue(group, previousValue);
+        console.warn('[TripDatetime] refresh failed:', error);
+        showError('日時に対応する情報を取得できなかったため、変更を元に戻しました: ' + (error?.message || error));
+        if (!isReview && !isManualForm && tripEditSessionActive) saveTripEditSessionState();
+      } finally {
+        hideUploadingOverlay();
+      }
+    }
+
     async function applyUploadReviewDatetimeEdits(){
       const startInput = document.getElementById('uploadReviewStartInput');
       const endInput = document.getElementById('uploadReviewEndInput');
@@ -14860,25 +15101,23 @@
         return false;
       }
 
-      if (parsedStart) {
-        draft.startedAt = toOffsetIsoLocal(parsedStart);
+      const reviewDraft = uploadReviewDraftBackup || draft;
+      if (parsedStart && startRaw !== toLocalInputValue(new Date(reviewDraft.startedAt))) {
+        showError('開始日時の再取得が完了していません。');
+        return false;
       }
-      if (parsedEnd) {
-        const nextEndedAt = toOffsetIsoLocal(parsedEnd);
-        if (!pendingEnd) pendingEnd = { endedAt: nextEndedAt, end_weather: null };
-        pendingEnd.endedAt = nextEndedAt;
-        draft.endedAt = nextEndedAt;
-
-        if (typeof draft.lat === 'number' && typeof draft.lng === 'number') {
-          try {
-            const endWx = await fetchWeather(draft.lat, draft.lng, nextEndedAt);
-            pendingEnd.end_weather = endWx || null;
-            draft.end_weather = endWx || null;
-          } catch (e) {
-            console.warn('[UploadReview] end weather refetch failed:', e?.message || e);
-          }
-        }
+      if (parsedEnd && endRaw !== toLocalInputValue(new Date((uploadReviewPendingEndBackup || pendingEnd)?.endedAt))) {
+        showError('終了日時の再取得が完了していません。');
+        return false;
       }
+      if (reviewDraft !== draft) {
+        draft.startedAt = reviewDraft.startedAt;
+        draft.start_weather = reviewDraft.start_weather;
+        draft.start_tide = reviewDraft.start_tide;
+        draft.start_water_temp = reviewDraft.start_water_temp;
+        draft.tide_daily_cache = reviewDraft.tide_daily_cache;
+      }
+      if (uploadReviewPendingEndBackup) pendingEnd = { ...uploadReviewPendingEndBackup };
 
       saveDraft(draft);
       return true;
@@ -14929,6 +15168,9 @@
       const uploadReviewEndInput = head.querySelector('#uploadReviewEndInput');
       initDateTimeSelector(uploadReviewStartInput);
       initDateTimeSelector(uploadReviewEndInput);
+      [uploadReviewStartInput, uploadReviewEndInput].forEach(group => {
+        group.addEventListener('datetimeconfirmed', e => refreshConfirmedTripDatetime(group, e.detail.previousValue, true));
+      });
       setDateTimeSelectorValue(uploadReviewStartInput, reviewDraft.startedAt ? toLocalInputValue(new Date(reviewDraft.startedAt)) : '');
       const reviewEnd = reviewPendingEnd?.endedAt || reviewDraft.endedAt;
       setDateTimeSelectorValue(uploadReviewEndInput, reviewEnd ? toLocalInputValue(new Date(reviewEnd)) : '');
@@ -14941,10 +15183,10 @@
 
       const wx = document.createElement('div');
       wx.className='grid grid-cols-1 sm:grid-cols-2 gap-2';
-      const boxWx = (label, val) => {
+      const boxWx = (label, val, key) => {
         const d=document.createElement('div'); d.className='rounded-xl bg-slate-800/40 p-3';
         d.innerHTML = `<div class="text-xs text-slate-400">${label}</div>
-                      <div class="text-sm text-slate-200 mt-0.5">${val||'—'}</div>`;
+                      <div data-review-weather="${key}" class="text-sm text-slate-200 mt-0.5">${val||'—'}</div>`;
         return d;
       };
       const sw = reviewDraft.start_weather ? formatWeatherBrief(reviewDraft.start_weather) : null;
@@ -14954,10 +15196,10 @@
         ? `${reviewDraft.start_water_temp.temperature_c}℃${reviewDraft.start_water_temp.point_name?`（${reviewDraft.start_water_temp.point_name}）`:''}`
         : null;
 
-      wx.appendChild(boxWx('開始時の天気', sw));
-      wx.appendChild(boxWx('終了時の天気', ew));
-      wx.appendChild(boxWx('開始時の潮', st));
-      wx.appendChild(boxWx('当日の水温', wt));
+      wx.appendChild(boxWx('開始時の天気', sw, 'start'));
+      wx.appendChild(boxWx('終了時の天気', ew, 'end'));
+      wx.appendChild(boxWx('開始時の潮', st, 'tide'));
+      wx.appendChild(boxWx('当日の水温', wt, 'water'));
       sum.appendChild(wx);
 
       // ★追加：天気の経過記録を表示（横スクロール）
@@ -15028,9 +15270,10 @@
 
       if (reviewDraft.start_tide?.chart){
         const tideWrap = document.createElement('div');
+        tideWrap.id = 'uploadReviewTideWrap';
         tideWrap.className = 'rounded-2xl border border-slate-800 bg-slate-900 p-3';
-        const harborName = draft.start_tide?.harbor?.hn || '';
-        const dateKey    = draft.start_tide?.chartDateKey || '';
+        const harborName = reviewDraft.start_tide?.harbor?.hn || '';
+        const dateKey    = reviewDraft.start_tide?.chartDateKey || '';
         const title = document.createElement('div');
         title.className = 'text-sm text-slate-300 mb-2';
         title.textContent = `開始日の潮汐グラフ ${harborName ? `（${harborName}）` : ''} ${dateKey ? `- ${dateKey}`:''}`;
@@ -15201,15 +15444,15 @@
 
     // ★新規追加: 補完ロジックのみを実行（モーダル表示なし）
     // submitCatch() から呼び出され、ステータス画面の更新のみを行う
-    async function _complementTripDataOnly(){
+    async function _complementTripDataOnly(force = true){
       // ★修正：CONFIG初期化完了を待機（API呼び出し前の必須処理）
       await configInitPromise;
       
       try {
         completeMissingTripInfoIfNeeded();
 
-        LOG.app("[TripData] calling complementTripFromCatches(force=true)");
-        await complementTripFromCatches(true);
+        LOG.app("[TripData] calling complementTripFromCatches", { force });
+        await complementTripFromCatches(force);
 
         // ★追加：手動釣果モード時、全ての釣果に対して潮汐情報を補完
         if ((manualCatchMode || draft.manualStarted) && Array.isArray(draft.catches)) {
@@ -15235,7 +15478,10 @@
             
             // 位置情報：EXIF優先、なければ代表位置
             let calc_lat = null, calc_lng = null;
-            if (typeof catch_rec.exif_lat === 'number' && typeof catch_rec.exif_lng === 'number') {
+            if (typeof catch_rec.location_lat === 'number' && typeof catch_rec.location_lng === 'number') {
+              calc_lat = catch_rec.location_lat;
+              calc_lng = catch_rec.location_lng;
+            } else if (typeof catch_rec.exif_lat === 'number' && typeof catch_rec.exif_lng === 'number') {
               calc_lat = catch_rec.exif_lat;
               calc_lng = catch_rec.exif_lng;
             } else if (typeof draft.lat === 'number' && typeof draft.lng === 'number') {
@@ -15251,22 +15497,8 @@
             // 潮汐データ取得
             try {
               const dkey = dateKeyFromIso(catch_rec.timestamp);
-              let chart_data = null;
-              
-              // キャッシュを確認
-              if (draft.tide_daily_cache?.[dkey]?.chart) {
-                chart_data = draft.tide_daily_cache[dkey].chart;
-                LOG.app("[TripData] 釣果[" + i + "]は潮汐キャッシュから取得");
-              } else {
-                // Tide736から取得
-                const pack = await getTideChartForDate(calc_lat, calc_lng, catch_rec.timestamp);
-                if (pack?.chart) {
-                  chart_data = pack.chart;
-                  draft.tide_daily_cache = draft.tide_daily_cache || {};
-                  draft.tide_daily_cache[dkey] = { harbor: pack.harbor || null, chart: pack.chart, chartAll: pack.chartAll || null, chartDateKey: pack.chartDateKey || dkey };
-                  LOG.app("[TripData] 釣果[" + i + "]は Tide736 から新規取得", { lat: calc_lat, lng: calc_lng });
-                }
-              }
+              const pack = await getLocationTidePack(draft, calc_lat, calc_lng, catch_rec.timestamp);
+              const chart_data = pack.chart;
               
               if (chart_data) {
                 const chartAll = draft.tide_daily_cache?.[dkey]?.chartAll || null;
@@ -15279,9 +15511,7 @@
                 // 港名を補完
                 if (!catch_rec.tide_harbor_name) {
                   catch_rec.tide_harbor_name = 
-                    draft.tide_daily_cache?.[dkey]?.harbor?.hn 
-                    ?? draft.start_tide?.harbor?.hn 
-                    ?? null;
+                    pack.harbor?.hn ?? null;
                 }
                 
                 // 満潮/干潮タイムス
@@ -15845,6 +16075,7 @@
             const result = await res.json();
             if (!res.ok) throw new Error(result?.error || ('HTTP ' + res.status));
             if (result?.ok !== true) throw new Error(result?.error || '保存先から成功が確認できませんでした');
+            clearMemoryTideChartCache();
             await clearQueuedDraftTideCache(item);
             if (source === 'idb') {
               await new Promise((resolve, reject) => {
@@ -15891,6 +16122,8 @@
       const opts = (arg && typeof arg === 'object' && !('target' in arg) && !('currentTarget' in arg)) ? arg : {};
       const { reuseDraft = false, focusEnd = false } = opts;
       manualTripReusingDraft = reuseDraft;
+      manualTripDatetimeDraft = { ...draft };
+      manualTripDatetimeContexts = {};
       // ★追加: モーダル親の recordView を表示させる（親の hidden を外す）
       showView('record');
 
@@ -16179,6 +16412,12 @@
         }
 
         const trip = { tripId: draft.tripId, startedIso, endedIso, lat, lng };
+        for (const context of Object.values(manualTripDatetimeContexts)) {
+          if (context.lat !== lat || context.lng !== lng) {
+            showError('日時確定後に地点が変更されました。日時をもう一度確定してください。');
+            return;
+          }
+        }
         const mapSelection = selectedManualTripLocation?.tripId === draft.tripId
           && selectedManualTripLocation.lat === lat && selectedManualTripLocation.lng === lng
           ? selectedManualTripLocation : null;
@@ -16233,10 +16472,21 @@
         && Number.isFinite(draft.selected_location_lng);
       const environmentLat = useSelectedPosition ? draft.selected_location_lat : draft.lat;
       const environmentLng = useSelectedPosition ? draft.selected_location_lng : draft.lng;
+      const refreshedStart = !!manualTripDatetimeContexts.inpTripStart &&
+        manualTripDatetimeDraft?.startedAt === startedIso;
+      const refreshedEnd = !!manualTripDatetimeContexts.inpTripEnd &&
+        manualTripDatetimeDraft?.endedAt === endedIso;
+      if (refreshedStart) {
+        draft.start_weather = manualTripDatetimeDraft.start_weather;
+        draft.start_tide = manualTripDatetimeDraft.start_tide;
+        draft.start_water_temp = manualTripDatetimeDraft.start_water_temp;
+        draft.tide_daily_cache = manualTripDatetimeDraft.tide_daily_cache;
+      }
+      if (refreshedEnd) draft.end_weather = manualTripDatetimeDraft.end_weather;
 
       // 4) 未入力情報の補完（この登録ボタン押下時に実行）
       try{
-        if (typeof environmentLat === 'number' && typeof environmentLng === 'number'){
+        if (!refreshedStart && typeof environmentLat === 'number' && typeof environmentLng === 'number'){
           // 天気
           try { draft.start_weather = draft.startedAt ? await fetchWeather(environmentLat, environmentLng, draft.startedAt) : null; }
           catch(e){ console.warn("[Weather] manualTrip fetch failed:", e?.message||e); }
@@ -16327,7 +16577,7 @@
       tripModal && tripModal.classList.add('hidden');
       
       // ★修正①: openTripReview() → _complementTripDataOnly() に変更（モーダル表示なし）
-      await _complementTripDataOnly();
+      await _complementTripDataOnly(!(refreshedStart || refreshedEnd));
       console.log('[tripModal] 🔓 Body overflow unlocked (submitTripEditForm)');
     }
 
@@ -18155,7 +18405,9 @@
         harbor: startTide.harbor,
         chart: startTide.chart,
         chartAll: startTide.chartAll || null,
-        chartDateKey: startTide.chartDateKey
+        chartDateKey: startTide.chartDateKey,
+        source_lat: lat,
+        source_lng: lng
       };
       dailyCache[startKey] = startPack;
       const updatedCatches = [];
@@ -18165,34 +18417,9 @@
         if (!catchRecord?.timestamp || !Number.isFinite(new Date(catchRecord.timestamp).getTime())) {
           throw new Error(`釣果${i + 1}件目の日時が未設定または不正です`);
         }
-        const key = dateKeyFromIso(catchRecord.timestamp);
-        let pack = dailyCache[key];
-        if (!pack) {
-          const chartKey = [key, alternateKey(key)].find(k => startTide.chartAll?.[k]);
-          if (chartKey) {
-            pack = {
-              harbor: startTide.harbor,
-              chart: startTide.chartAll[chartKey],
-              chartAll: startTide.chartAll,
-              chartDateKey: chartKey
-            };
-          } else {
-            const dayTide = await fetchTideForStart(lat, lng, catchRecord.timestamp);
-            if (!dayTide?.harbor || !dayTide.chart ||
-                ![key, alternateKey(key)].includes(dayTide.chartDateKey) ||
-                String(dayTide.harbor.pc) !== String(startTide.harbor.pc) ||
-                String(dayTide.harbor.hc) !== String(startTide.harbor.hc)) {
-              throw new Error(`釣果${i + 1}件目の潮汐データを取得できませんでした`);
-            }
-            pack = {
-              harbor: dayTide.harbor,
-              chart: dayTide.chart,
-              chartAll: dayTide.chartAll || null,
-              chartDateKey: dayTide.chartDateKey
-            };
-          }
-          dailyCache[key] = pack;
-        }
+        const catchLat = catchRecord.location_lat ?? catchRecord.exif_lat ?? lat;
+        const catchLng = catchRecord.location_lng ?? catchRecord.exif_lng ?? lng;
+        const pack = await getLocationTidePack({ tide_daily_cache: dailyCache }, catchLat, catchLng, catchRecord.timestamp);
 
         const info = tideInfoFromChart(pack.chart, catchRecord.timestamp, pack.chartAll, pack.chartDateKey);
         if (!Number.isFinite(info.level_cm)) {
@@ -18615,8 +18842,13 @@
           return;
         }
         if (!validateCustomLocation(true)) return;
-        if (timeInput && !parseDateTimeSelectorValue(timeInput)) {
+        if (!timeInput || !parseDateTimeSelectorValue(timeInput)) {
           alert('釣果日時を正しく選択してください。');
+          return;
+        }
+        if ((size && (!Number.isFinite(Number(size)) || Number(size) < 0))
+            || (weight && (!Number.isFinite(Number(weight)) || Number(weight) < 0))) {
+          alert('サイズと重量は0以上の数値を入力してください。');
           return;
         }
         
@@ -18651,10 +18883,10 @@
             // ★追加：潮汐情報（後で補完）
             tide_trend: null,  // ★潮汐ロジックで補完予定
             tide_level_cm: null,  // ★潮汐ロジックで補完予定
-            tide_name: draft.start_tide?.tideName ?? null,
-            tide_harbor_name: draft.start_tide?.harbor?.hn ?? null,
-            tide_high_times: draft.start_tide?.high_times ?? null,
-            tide_low_times: draft.start_tide?.low_times ?? null,
+            tide_name: null,
+            tide_harbor_name: null,
+            tide_high_times: null,
+            tide_low_times: null,
             
             // ★追加：水温情報（釣行の開始水温から初期設定）
             water_temp_c: draft.start_water_temp?.temperature_c ?? null,
@@ -18730,13 +18962,15 @@
         }
         
           // ★潮汐情報を補完するロジック（submitCatch と同じ）
-          if (newCatch.timestamp && typeof draft.lat === 'number' && typeof draft.lng === 'number') {
+          if (newCatch.timestamp && Number.isFinite(catchLat) && Number.isFinite(catchLng)) {
             const dkey = dateKeyFromIso(newCatch.timestamp);
             
             try {
               let dayChart = null;
               // draft.tide_daily_cache にキャッシュがあるか確認
-              if (draft.tide_daily_cache?.[dkey]?.chart) {
+              if (draft.tide_daily_cache?.[dkey]?.chart &&
+                  draft.tide_daily_cache[dkey].source_lat === catchLat &&
+                  draft.tide_daily_cache[dkey].source_lng === catchLng) {
                 dayChart = draft.tide_daily_cache[dkey].chart;
                 const chartAll = draft.tide_daily_cache[dkey].chartAll || null;
                 const chartDateKey = draft.tide_daily_cache[dkey].chartDateKey || dkey;
@@ -18746,11 +18980,11 @@
                 console.log('[EditModal] Tide from cache:', info);
               } else {
                 // キャッシュになければ API から取得
-                const pack = await getTideChartForDate(draft.lat, draft.lng, newCatch.timestamp);
+                const pack = await getLocationTidePack(draft, catchLat, catchLng, newCatch.timestamp);
                 if (pack?.chart) {
                   dayChart = pack.chart;
                   draft.tide_daily_cache = draft.tide_daily_cache || {};
-                  draft.tide_daily_cache[dkey] = { harbor: pack.harbor || null, chart: pack.chart, chartAll: pack.chartAll || null, chartDateKey: pack.chartDateKey || dkey };
+                  draft.tide_daily_cache[dkey] = pack;
                   const info = tideInfoFromChart(pack.chart, newCatch.timestamp, pack.chartAll, pack.chartDateKey);
                   newCatch.tide_level_cm = info.level_cm;
                   newCatch.tide_trend = info.trend_text;
@@ -18771,15 +19005,16 @@
               
               // ★潮汐名と港名を設定
               if (dayChart) {
-                newCatch.tide_name = dayChart?.moon?.title || draft.start_tide?.tideName || null;
+                newCatch.tide_name = dayChart?.moon?.title || null;
                 if (draft.tide_daily_cache?.[dkey]?.harbor) {
                   newCatch.tide_harbor_name = draft.tide_daily_cache[dkey].harbor.hn || null;
                 } else {
-                  newCatch.tide_harbor_name = draft.start_tide?.harbor?.hn || null;
+                  newCatch.tide_harbor_name = null;
                 }
               }
             } catch (ex) {
               console.warn('[EditModal] Tide calculation failed:', ex?.message || ex);
+              showError('釣果地点の潮汐を取得できませんでした: ' + (ex?.message || ex));
             }
           }
           
@@ -19519,7 +19754,7 @@
 
       const endedAtChangedOnEdit = baseEndedAtForCompare !== (draft.endedAt || null);
       const positionChangedOnEdit = JSON.stringify(basePositionForCompare || null) !== JSON.stringify(editedPositionForCompare || null);
-      const shouldRefetchEndWeather = endedAtChangedOnEdit || positionChangedOnEdit;
+      const shouldRefetchEndWeather = positionChangedOnEdit;
 
       if (shouldRefetchEndWeather && draft.endedAt && typeof draft.lat === 'number' && typeof draft.lng === 'number') {
         try {
@@ -19893,7 +20128,8 @@
       try {
         const records = await catchRecoveryStoreOperation('readonly', store => store.getAll());
         const parentKey = tripEditSessionActive ? activeEditSessionStorageKey : activeDraftStorageKey;
-        const matches = records.filter(record => record.parentKey === parentKey
+        const matches = records.filter(record => (record.parentKey === parentKey
+          || (draftRecoveredFromIndexedDB && !record.isTripEdit))
           && record.tripId === String(draft.tripId) && record.isTripEdit === tripEditSessionActive)
           .sort((a, b) => b.savedAt - a.savedAt);
         for (const saved of matches) {
