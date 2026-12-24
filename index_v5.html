@@ -32,7 +32,7 @@
           const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
           updateTheme(next);
           try {
-            localStorage.setItem(key, next);
+            setLocalStorage(key, next);
           } catch (error) {
             console.warn('[Theme] Could not save theme:', error);
             showError('表示モードを保存できません。次回起動時に保持されない場合があります。');
@@ -48,16 +48,16 @@
     })();
   </script>
   <meta name="description" content="釣行の記録、釣果の管理、潮汐情報の自動取得ができるPWAアプリケーション" />
-  <link rel="manifest" href="./manifest_v5.json?v=5.0.6">
+  <link rel="manifest" href="./manifest_v5.json?v=5.0.5">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" type="image/png" href="./icon-192.png" sizes="192x192">
   <link rel="icon" type="image/png" href="./icon-512.png" sizes="512x512">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Fishing Log">
-  <!-- ★Version: 5.0.6 - 編集保存後の表示と旧形式データの復元 -->
-  <!-- ★Updates: 保存・再送の安全性、写真アップロードと日時入力を改善 -->
-  <title>Fishing Log V5.0.6（PWAフロント / コンパクトUI）</title>
+  <!-- ★Version: 5.0.5 - 保存・復元と端末内データ管理の改善 -->
+  <!-- ★Updates: 保存の照合、復元・未送信データと容量警告を改善 -->
+  <title>Fishing Log V5.0.5（PWAフロント / コンパクトUI）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="./assets/icons.css?v=1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1193,7 +1193,7 @@
         </div>
         <h1 class="absolute left-1/2 -translate-x-1/2 text-center text-[25px] font-bold whitespace-nowrap pointer-events-none">Fishing Log</h1>
         <div class="shrink-0 text-xs text-slate-500 font-semibold">
-          <span id="versionInfo">V5.0.6</span>
+          <span id="versionInfo">V5.0.5</span>
         </div>
       </div>
     </div>
@@ -2219,6 +2219,81 @@
     function showSuccess(message) { showNotification(message, 'success'); }
     function showInfo(message) { showNotification(message, 'info'); }
 
+    let storageCapacityWarningShown = false;
+    let storageEstimateWarningShown = false;
+    let lastStorageQuotaWarning = 0;
+    let lastStorageCapacityCheck = 0;
+    let storageCapacityTimer = null;
+    let storageCapacityCheckInProgress = false;
+
+    function reportStorageQuota(error) {
+      if (error?.name !== 'QuotaExceededError') return;
+      const now = Date.now();
+      if (lastStorageQuotaWarning && now - lastStorageQuotaWarning < 60000) return;
+      lastStorageQuotaWarning = now;
+      showError('端末内の保存容量を超えたため、データを保存できません。未送信データや復元データを消さずに容量を確認してください。');
+    }
+
+    async function checkStorageCapacity() {
+      if (storageCapacityCheckInProgress) return;
+      storageCapacityCheckInProgress = true;
+      lastStorageCapacityCheck = Date.now();
+      try {
+        if (typeof navigator.storage?.estimate !== 'function') {
+          if (!storageEstimateWarningShown) {
+            storageEstimateWarningShown = true;
+            showInfo('このブラウザでは保存容量を事前に確認できません。容量不足で保存できない場合は警告します。');
+          }
+          return;
+        }
+        const { usage, quota } = await navigator.storage.estimate();
+        if (!Number.isFinite(usage) || !Number.isFinite(quota) || quota <= 0) {
+          throw new Error('保存容量の情報を取得できません');
+        }
+        storageEstimateWarningShown = false;
+        if (usage / quota >= 0.8) {
+          if (!storageCapacityWarningShown) {
+            storageCapacityWarningShown = true;
+            showError('端末内の保存領域の使用量が80%以上です。未送信データや復元データを消さずに容量を確認してください。');
+          }
+        } else {
+          storageCapacityWarningShown = false;
+        }
+      } catch (error) {
+        console.warn('[Storage] capacity estimate failed:', error);
+        if (!storageEstimateWarningShown) {
+          storageEstimateWarningShown = true;
+          showInfo('保存容量を事前に確認できません: ' + (error?.message || error));
+        }
+      } finally {
+        storageCapacityCheckInProgress = false;
+      }
+    }
+
+    function scheduleStorageCapacityCheck() {
+      if (storageCapacityTimer) return;
+      const delay = Math.max(0, 60000 - (Date.now() - lastStorageCapacityCheck));
+      storageCapacityTimer = setTimeout(() => {
+        storageCapacityTimer = null;
+        checkStorageCapacity();
+      }, delay);
+    }
+
+    function setLocalStorage(key, value) {
+      try {
+        localStorage.setItem(key, value);
+        scheduleStorageCapacityCheck();
+      } catch (error) {
+        reportStorageQuota(error);
+        throw error;
+      }
+    }
+
+    scheduleStorageCapacityCheck();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') scheduleStorageCapacityCheck();
+    });
+
     // ===== Development: Initialize localStorage for testing =====
     // ★修正：秘密情報（トークン、キー）をハードコードから削除
     const devConfig = {
@@ -2366,15 +2441,24 @@
 
       async setItem(key, value) {
         if (this.db) {
-          await new Promise((resolve, reject) => {
-            const tx = this.db.transaction('config', 'readwrite');
-            tx.objectStore('config').put({ key, value });
-            tx.oncomplete = () => resolve();
-            tx.onabort = tx.onerror = () => reject(tx.error || new Error('IndexedDB save failed'));
-          });
+          try {
+            await new Promise((resolve, reject) => {
+              const tx = this.db.transaction('config', 'readwrite');
+              const request = tx.objectStore('config').put({ key, value });
+              request.onerror = () => reportStorageQuota(request.error);
+              tx.oncomplete = () => {
+                scheduleStorageCapacityCheck();
+                resolve();
+              };
+              tx.onabort = tx.onerror = () => reject(request.error || tx.error || new Error('IndexedDB save failed'));
+            });
+          } catch (error) {
+            reportStorageQuota(error);
+            throw error;
+          }
         }
         try {
-          localStorage.setItem(key, value);
+          setLocalStorage(key, value);
         } catch (e) {
           if (!this.db) throw e;
           console.warn('[ConfigStorage] localStorage unavailable:', e.message);
@@ -2705,7 +2789,20 @@
     }
     navHome.onclick = () => showView('home');
     if (navRecord) navRecord.onclick = () => showView('record');
-    navTrips.onclick = () => { showView('trips'); autoLoadTrips(); };                                  // ★追加
+    let openingTrips = false;
+    navTrips.onclick = async () => {
+      if (openingTrips || recoveryInProgress) return;
+      openingTrips = true;
+      recoveryInProgress = true;
+      try {
+        showView('trips');
+        autoLoadTrips();
+        if (ENABLE_RECOVERY && !tripEditSessionActive) await offerTripEditRecovery();
+      } finally {
+        openingTrips = false;
+        recoveryInProgress = false;
+      }
+    };
     navCatches.onclick = () => { showView('catches'); autoLoadCatches(); };
     document.getElementById('navSettings').onclick = () => { showView('settings'); };
 
@@ -5944,7 +6041,7 @@
     // ===== PWA: Service Worker 登録 =====
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw_v5.js?v=5.0.6', {
+        navigator.serviceWorker.register('./sw_v5.js?v=5.0.5', {
           scope: './'
         })
           .then(registration => {
@@ -5961,6 +6058,8 @@
     const UPLOAD_QUEUE_STORE = 'uploadQueue';
     const GPS_LOG_STORE = 'gpsLog';
     const CATCH_RECOVERY_STORE = 'catchFormRecovery';
+    const TEMP_CACHE_STORE = 'temporaryCache';
+    const RECOVERY_STORE = 'recoveryData';
     let db = null;
     let dbOpenPromise = null;
 
@@ -5968,7 +6067,7 @@
       if (db) return Promise.resolve(db);
       if (dbOpenPromise) return dbOpenPromise;
       dbOpenPromise = new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, 4);
+        const request = indexedDB.open(DB_NAME, 6);
 
         request.onerror = () => {
           console.warn('[IndexedDB] Open failed');
@@ -6012,10 +6111,43 @@
           if (!upgradeDb.objectStoreNames.contains(CATCH_RECOVERY_STORE)) {
             upgradeDb.createObjectStore(CATCH_RECOVERY_STORE, { keyPath: 'key' });
           }
+          if (!upgradeDb.objectStoreNames.contains(TEMP_CACHE_STORE)) {
+            upgradeDb.createObjectStore(TEMP_CACHE_STORE, { keyPath: 'key' });
+          }
+          if (!upgradeDb.objectStoreNames.contains(RECOVERY_STORE)) {
+            upgradeDb.createObjectStore(RECOVERY_STORE, { keyPath: 'key' });
+          }
         };
       });
       dbOpenPromise.catch(() => { dbOpenPromise = null; });
       return dbOpenPromise;
+    }
+
+    async function readTemporaryCache(key) {
+      const database = await initIndexedDB();
+      return new Promise((resolve, reject) => {
+        const tx = database.transaction(TEMP_CACHE_STORE, 'readonly');
+        const request = tx.objectStore(TEMP_CACHE_STORE).get(key);
+        request.onsuccess = () => resolve(request.result?.value ?? null);
+        request.onerror = () => reject(request.error || new Error('キャッシュを読み込めません'));
+      });
+    }
+
+    async function writeTemporaryCache(key, value) {
+      const database = await initIndexedDB();
+      try {
+        await new Promise((resolve, reject) => {
+          const tx = database.transaction(TEMP_CACHE_STORE, 'readwrite');
+          const request = tx.objectStore(TEMP_CACHE_STORE).put({ key, value });
+          request.onerror = () => reportStorageQuota(request.error);
+          tx.oncomplete = resolve;
+          tx.onerror = tx.onabort = () => reject(request.error || tx.error || new Error('キャッシュを保存できません'));
+        });
+      } catch (error) {
+        reportStorageQuota(error);
+        throw error;
+      }
+      scheduleStorageCapacityCheck();
     }
 
     async function saveDraftToIndexedDB(draft) {
@@ -6023,14 +6155,16 @@
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, 'readwrite');
         const store = tx.objectStore(STORE_NAME);
-        store.put(draft);
+        const request = store.put(draft);
+        request.onerror = () => reportStorageQuota(request.error);
         tx.oncomplete = () => {
+          scheduleStorageCapacityCheck();
           resolve();
         };
 
         tx.onerror = tx.onabort = () => {
           console.warn('[IndexedDB] Save failed:', tx.error);
-          reject(tx.error || new Error('IndexedDB save failed'));
+          reject(request.error || tx.error || new Error('IndexedDB save failed'));
         };
       });
     }
@@ -6059,10 +6193,13 @@
 
     // ===== 釣行ドラフト =====
     const LS_KEY='fishtrip_draft_v1';
+    const ACTIVE_DRAFT_MARKER = 'fishtrip_draft_active_v1';
+    const INACTIVE_DRAFT_MARKER = 'fishtrip_draft_inactive_v1';
+    const ENDED_DRAFT_MARKER = 'fishtrip_draft_ended_v1';
     const TRIP_EDIT_SESSION_KEY = 'fishtrip_trip_edit_session_v1';
     const UNSENT_TRIP_KEY = 'fishtrip_unsent_v1';
     const LEGACY_UPLOAD_QUEUE_KEY = 'fishlog_upload_queue_v1';
-    const ENABLE_STARTUP_RECOVERY = true;
+    const ENABLE_RECOVERY = true;
     // ★修正：UUID 生成を堅牢化（crypto.randomUUID 利用可能なら優先、fallback は UUIDv4 パターン）
     const uuid = () => {
       if (crypto?.randomUUID) return crypto.randomUUID();
@@ -6076,25 +6213,148 @@
     let activeDraftStorageKey = `${LS_KEY}:${uuid()}`;
     let activeEditSessionStorageKey = `${TRIP_EDIT_SESSION_KEY}:${uuid()}`;
 
-    function storedRecoveryKeys(prefix) {
-      const keys = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key === prefix || key.startsWith(prefix + ':')) keys.push(key);
-      }
-      return keys;
+    async function recoveryGet(key) {
+      const database = await initIndexedDB();
+      return new Promise((resolve, reject) => {
+        const request = database.transaction(RECOVERY_STORE, 'readonly').objectStore(RECOVERY_STORE).get(key);
+        request.onsuccess = () => resolve(request.result?.value ?? null);
+        request.onerror = () => reject(request.error || new Error('復元データを読み込めません'));
+      });
     }
 
-    function pendingTripIds() {
-      return new Set(storedRecoveryKeys(UNSENT_TRIP_KEY).map(key => {
-        const saved = JSON.parse(localStorage.getItem(key));
-        if (!saved?.tripId || !saved.payload) throw new Error('未送信データの形式が不正です');
-        return String(saved.tripId);
+    async function recoverySet(key, value) {
+      const database = await initIndexedDB();
+      try {
+        await new Promise((resolve, reject) => {
+          const tx = database.transaction(RECOVERY_STORE, 'readwrite');
+          const request = tx.objectStore(RECOVERY_STORE).put({ key, value });
+          tx.oncomplete = resolve;
+          tx.onerror = tx.onabort = () => reject(request.error || tx.error || new Error('復元データを保存できません'));
+        });
+      } catch (error) {
+        reportStorageQuota(error);
+        throw error;
+      }
+      scheduleStorageCapacityCheck();
+    }
+
+    async function recoveryRemove(key) {
+      const database = await initIndexedDB();
+      await new Promise((resolve, reject) => {
+        const tx = database.transaction(RECOVERY_STORE, 'readwrite');
+        tx.objectStore(RECOVERY_STORE).delete(key);
+        tx.oncomplete = resolve;
+        tx.onerror = tx.onabort = () => reject(tx.error || new Error('復元データを削除できません'));
+      });
+    }
+
+    async function recoveryRemoveIfUnchanged(key, expected, message) {
+      const database = await initIndexedDB();
+      await new Promise((resolve, reject) => {
+        const tx = database.transaction(RECOVERY_STORE, 'readwrite');
+        const store = tx.objectStore(RECOVERY_STORE);
+        const request = store.get(key);
+        let changed = false;
+        request.onsuccess = () => {
+          if (!request.result) return;
+          if (request.result.value !== expected) {
+            changed = true;
+            tx.abort();
+            return;
+          }
+          store.delete(key);
+        };
+        tx.oncomplete = resolve;
+        tx.onerror = tx.onabort = () => reject(tx.error || new Error(changed ? message : '復元データを削除できません'));
+      });
+    }
+
+    async function storedRecoveryKeys(prefix) {
+      const database = await initIndexedDB();
+      return new Promise((resolve, reject) => {
+        const request = database.transaction(RECOVERY_STORE, 'readonly').objectStore(RECOVERY_STORE).getAllKeys();
+        request.onsuccess = () => resolve(request.result.filter(key => key === prefix || key.startsWith(prefix + ':')));
+        request.onerror = () => reject(request.error || new Error('復元データを確認できません'));
+      });
+    }
+
+    function draftMarkerKey(prefix, key) {
+      return `${prefix}:${key}`;
+    }
+
+    async function writeLocalDraft(key, value) {
+      if (!value.tripId) throw new Error('釣行の復元用IDがありません');
+      const serialized = JSON.stringify(value);
+      const snapshot = JSON.parse(serialized);
+      const database = await initIndexedDB();
+      try {
+        await new Promise((resolve, reject) => {
+          const tx = database.transaction([RECOVERY_STORE, STORE_NAME], 'readwrite');
+          try {
+            const records = tx.objectStore(RECOVERY_STORE);
+            records.put({ key, value: serialized });
+            for (const prefix of [ACTIVE_DRAFT_MARKER, INACTIVE_DRAFT_MARKER, ENDED_DRAFT_MARKER]) {
+              records.delete(draftMarkerKey(prefix, key));
+            }
+            tx.objectStore(STORE_NAME).put(snapshot);
+          } catch (error) {
+            tx.abort();
+            reject(error);
+            return;
+          }
+          tx.oncomplete = resolve;
+          tx.onerror = tx.onabort = () => reject(tx.error || new Error('釣行の復元データを保存できません'));
+        });
+      } catch (error) {
+        reportStorageQuota(error);
+        throw error;
+      }
+      scheduleStorageCapacityCheck();
+    }
+
+    async function saveUnsentTripEditState(value, key, end, reviewDraft = null, reviewEnd = null) {
+      await recoverySet(value._unsentTripEditKey, JSON.stringify({
+        version: 1, kind: 'unsentTrip', savedAt: new Date().toISOString(),
+        tripId: String(value.tripId), draft: value, draftKey: key,
+        pendingEnd: end || { endedAt: value.endedAt, end_weather: value.end_weather },
+        reviewDraft, reviewEnd,
+        form: {}
       }));
     }
 
+    async function removeUnsentTripEditState(value) {
+      if (!value._unsentTripEditKey) return;
+      const raw = await recoveryGet(value._unsentTripEditKey);
+      if (raw === null) {
+        delete value._unsentTripEditKey;
+        return;
+      }
+      const saved = JSON.parse(raw);
+      if (saved.kind !== 'unsentTrip' || String(saved.tripId) !== String(value.tripId)) {
+        throw new Error('編集中の復元データが変更されました');
+      }
+      await recoveryRemoveIfUnchanged(value._unsentTripEditKey, raw, '編集中の復元データが変更されました');
+      delete value._unsentTripEditKey;
+    }
+
+    async function removeLocalDraft(key) {
+      await recoveryRemove(key);
+      await recoveryRemove(draftMarkerKey(ACTIVE_DRAFT_MARKER, key));
+      await recoveryRemove(draftMarkerKey(INACTIVE_DRAFT_MARKER, key));
+      await recoveryRemove(draftMarkerKey(ENDED_DRAFT_MARKER, key));
+    }
+
+    async function pendingTripIds() {
+      const entries = await Promise.all((await storedRecoveryKeys(UNSENT_TRIP_KEY)).map(async key => {
+        const saved = JSON.parse(await recoveryGet(key));
+        if (!saved?.tripId || !saved.payload) throw new Error('未送信データの形式が不正です');
+        return saved.payload.action === 'update' ? null : String(saved.tripId);
+      }));
+      return new Set(entries.filter(Boolean));
+    }
+
     async function readLegacyUploadQueue() {
-      const legacy = JSON.parse(localStorage.getItem(LEGACY_UPLOAD_QUEUE_KEY) || '[]');
+      const legacy = JSON.parse(await recoveryGet(LEGACY_UPLOAD_QUEUE_KEY) || '[]');
       if (!Array.isArray(legacy)) throw new Error('以前の未送信データの形式が不正です');
       const database = await initIndexedDB();
       const idb = await new Promise((resolve, reject) => {
@@ -6107,22 +6367,22 @@
     }
 
     async function readUnsentTrips() {
-      const local = storedRecoveryKeys(UNSENT_TRIP_KEY).map(key => {
-        const item = JSON.parse(localStorage.getItem(key));
+      const local = await Promise.all((await storedRecoveryKeys(UNSENT_TRIP_KEY)).map(async key => {
+        const item = JSON.parse(await recoveryGet(key));
         if (!item?.tripId || !item.payload) throw new Error('未送信データの形式が不正です');
         return { item, source: 'current', key };
-      });
-      return [...local, ...await readLegacyUploadQueue()]
-        .filter(({ item }) => (item.payload || item).action !== 'update');
+      }));
+      return [...local, ...await readLegacyUploadQueue()];
     }
 
     async function removeUnsentTrip(entry) {
       if (entry.source === 'current') {
-        const raw = localStorage.getItem(entry.key);
-        if (!raw || JSON.stringify(JSON.parse(raw)) !== JSON.stringify(entry.item)) {
+        const raw = await recoveryGet(entry.key);
+        if (raw === null) return;
+        if (JSON.stringify(JSON.parse(raw)) !== JSON.stringify(entry.item)) {
           throw new Error('未送信データが変更されました');
         }
-        localStorage.removeItem(entry.key);
+        await recoveryRemoveIfUnchanged(entry.key, raw, '未送信データが変更されました');
       } else if (entry.source === 'idb') {
         const database = await initIndexedDB();
         await new Promise((resolve, reject) => {
@@ -6131,6 +6391,7 @@
           let changed = false;
           const request = store.get(entry.item.id);
           request.onsuccess = () => {
+            if (request.result === undefined) return;
             if (JSON.stringify(request.result) !== JSON.stringify(entry.item)) {
               changed = true;
               tx.abort();
@@ -6143,13 +6404,35 @@
             ? '未送信データが変更されました' : '未送信データを削除できません'));
         });
       } else {
-        const queue = JSON.parse(localStorage.getItem(LEGACY_UPLOAD_QUEUE_KEY) || '[]');
+        const queue = JSON.parse(await recoveryGet(LEGACY_UPLOAD_QUEUE_KEY) || '[]');
         if (!Array.isArray(queue)) throw new Error('以前の未送信データの形式が不正です');
         const index = queue.findIndex(item => JSON.stringify(item) === JSON.stringify(entry.item));
-        if (index < 0) throw new Error('未送信データが見つかりません');
+        if (index < 0) {
+          const payload = entry.item.payload || entry.item;
+          const conflict = queue.some(item => {
+            const other = item.payload || item;
+            return payload.request_id
+              ? other.request_id === payload.request_id
+              : payload.tripId && String(other.tripId) === String(payload.tripId);
+          });
+          if (conflict) throw new Error('未送信データが変更されました');
+          return;
+        }
         queue.splice(index, 1);
-        if (queue.length) localStorage.setItem(LEGACY_UPLOAD_QUEUE_KEY, JSON.stringify(queue));
-        else localStorage.removeItem(LEGACY_UPLOAD_QUEUE_KEY);
+        if (queue.length) await recoverySet(LEGACY_UPLOAD_QUEUE_KEY, JSON.stringify(queue));
+        else await recoveryRemove(LEGACY_UPLOAD_QUEUE_KEY);
+      }
+    }
+
+    function sameUnsentEntry(a, b) {
+      return !!a && !!b && a.source === 'current' && b.source === 'current' && a.key === b.key;
+    }
+
+    async function checkUnsentBeforeReplace(entry, key) {
+      if (!entry || entry.source !== 'current' || entry.key !== key) return;
+      const raw = await recoveryGet(key);
+      if (!raw || JSON.stringify(JSON.parse(raw)) !== JSON.stringify(entry.item)) {
+        throw new Error('未送信データが変更されました');
       }
     }
 
@@ -6170,17 +6453,26 @@
       if (draft.status === 'active' || tripEditSessionActive) {
         throw new Error('現在の釣行または編集を終了してから復元してください');
       }
+      if ((await storedRecoveryKeys(TRIP_EDIT_SESSION_KEY)).length) {
+        throw new Error('編集中の復元データがあります。「釣行の確認」で先に確認してください');
+      }
+      const payload = entry.item.payload || entry.item;
+      if (payload.action === 'update') {
+        await restoreUnsentEdit(entry);
+        return;
+      }
       const restored = normalizeDraftTopics(draftFromUnsentTrip(entry.item));
       restored.status = 'active';
       restored.updatedAt = new Date().toISOString();
-      const payload = entry.item.payload || entry.item;
       restored.upload_request_id = payload.request_id;
       restored._unsentPayload = payload;
+      restored._unsentEntry = entry;
+      restored._unsentTripEditKey = `${TRIP_EDIT_SESSION_KEY}:unsent:${uuid()}`;
       restored._unsentSignature = JSON.stringify(buildTripPayload(restored));
       restored.status = 'active';
       const olderKeys = [];
-      for (const oldKey of storedRecoveryKeys(LS_KEY)) {
-        const old = JSON.parse(localStorage.getItem(oldKey));
+      for (const oldKey of await storedRecoveryKeys(LS_KEY)) {
+        const old = JSON.parse(await recoveryGet(oldKey));
         if (String(old?.tripId || '') !== String(restored.tripId) || old.status !== 'active') continue;
         const queuedAt = Number(entry.item.timestamp ?? entry.item.t);
         const updatedAt = new Date(old.updatedAt || 0).getTime();
@@ -6193,12 +6485,9 @@
         olderKeys.push(oldKey);
       }
       const key = `${LS_KEY}:${uuid()}`;
-      localStorage.setItem(key, JSON.stringify(restored));
-      const database = await initIndexedDB();
-      if (!database) throw new Error('釣行の復元用データを保存できません');
-      await saveDraftToIndexedDB(restored);
-      for (const oldKey of olderKeys) localStorage.removeItem(oldKey);
-      await removeUnsentTrip(entry);
+      await writeLocalDraft(key, restored);
+      await saveUnsentTripEditState(restored, key, entry.item.pendingEnd);
+      for (const oldKey of olderKeys) await removeLocalDraft(oldKey);
       activeDraftStorageKey = key;
       draft = restored;
       clearUploadReviewBackup();
@@ -6209,6 +6498,53 @@
       showView('record');
       render();
       openUploadReview();
+    }
+
+    async function restoreUnsentEdit(entry) {
+      const { _queued_retry, ...payload } = entry.item.payload || entry.item;
+      if (!payload.tripId || !Array.isArray(payload.catches)) throw new Error('未送信の編集内容が不正です');
+      const saved = entry.item.editSession;
+      const restored = normalizeDraftTopics(saved?.draft || draftFromUnsentTrip(entry.item));
+      const previousDraft = draft;
+      const previousRaw = tripEditOriginalRaw;
+      const previousKey = activeEditSessionStorageKey;
+      try {
+        activeEditSessionStorageKey = `${TRIP_EDIT_SESSION_KEY}:${uuid()}`;
+        tripEditPreviousDraft = previousDraft;
+        tripEditWasPastTrip = true;
+        tripEditOriginalRaw = saved?.tripEditOriginalRaw || payload;
+        lastTripEditRequest = saved?.lastTripEditRequest || null;
+        const baseline = buildMergedUpdatePayload(tripEditOriginalRaw, buildTripPayload(restored, 'update'));
+        legacyTripEdit = {
+          payload, signature: JSON.stringify({ ...baseline, request_id: null }),
+          retryOptions: saved?.legacyTripEdit && saved.legacyTripEdit.payload?.request_id === payload.request_id
+            ? saved.legacyTripEdit.retryOptions : { queuedRetry: true }
+        };
+        linkedUnsentEdit = entry;
+        draft = restored;
+        if (saved?.form) {
+          await recoverySet(activeEditSessionStorageKey, JSON.stringify({
+            ...saved, draft: restored, tripEditOriginalRaw, lastTripEditRequest,
+            legacyTripEdit, linkedUnsentEdit: entry
+          }));
+        }
+        await openTripEditModal();
+        if (!await saveTripEditSessionState()) throw new Error('編集の復元用データを保存できません');
+        document.getElementById('unsentTripsModal').classList.add('hidden');
+      } catch (error) {
+        tripEditModal.classList.add('hidden');
+        document.body.style.overflow = 'auto';
+        tripEditSessionActive = false;
+        tripEditPreviousDraft = null;
+        tripEditWasPastTrip = false;
+        tripEditOriginalRaw = previousRaw;
+        activeEditSessionStorageKey = previousKey;
+        linkedUnsentEdit = null;
+        lastTripEditRequest = null;
+        legacyTripEdit = null;
+        draft = previousDraft;
+        throw error;
+      }
     }
 
     async function showUnsentTrips() {
@@ -6224,7 +6560,8 @@
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'w-full text-left p-3 rounded-xl border border-slate-600';
-            button.textContent = `${payload.startedAt || '日時不明'} / 釣果 ${Array.isArray(payload.catches) ? payload.catches.length : 0}件 / ${payload.tripId || 'ID不明'}`;
+            const kind = payload.action === 'update' ? '編集' : '釣行';
+            button.textContent = `${kind} / ${payload.startedAt || '日時不明'} / 釣果 ${Array.isArray(payload.catches) ? payload.catches.length : 0}件 / ${payload.tripId || 'ID不明'}`;
             button.onclick = async () => {
               const modal = document.getElementById('unsentTripsModal');
               modal.inert = true;
@@ -6244,20 +6581,39 @@
     document.getElementById('btnUnsentTrips').onclick = showUnsentTrips;
     document.getElementById('btnCloseUnsentTrips').onclick = () => document.getElementById('unsentTripsModal').classList.add('hidden');
 
-    async function deleteRecoveryState({ key, raw, tripId, isTripEdit, activeTrip }) {
-      if (localStorage.getItem(key) !== raw) throw new Error('復元用データが変更されたため削除を中止しました');
-      const otherActiveReference = [...storedRecoveryKeys(LS_KEY), ...storedRecoveryKeys(TRIP_EDIT_SESSION_KEY)]
-        .some(otherKey => {
+    async function deleteRecoveryState({ key, raw, tripId, isTripEdit, activeTrip, expectedBackup = null }) {
+      const keys = [...await storedRecoveryKeys(LS_KEY), ...await storedRecoveryKeys(TRIP_EDIT_SESSION_KEY)];
+      const references = await Promise.all(keys.map(async otherKey => {
           if (otherKey === key) return false;
-          const value = JSON.parse(localStorage.getItem(otherKey));
+          const value = JSON.parse(await recoveryGet(otherKey));
           const otherDraft = otherKey === TRIP_EDIT_SESSION_KEY || otherKey.startsWith(TRIP_EDIT_SESSION_KEY + ':')
             ? value?.draft : value;
           return String(otherDraft?.tripId || '') === tripId && otherDraft?.status === 'active';
-        });
+        }));
+      const otherActiveReference = references.some(Boolean);
       const removeTripBackup = activeTrip && !otherActiveReference;
       const database = await initIndexedDB();
       await new Promise((resolve, reject) => {
-        const tx = database.transaction([STORE_NAME, CATCH_RECOVERY_STORE, GPS_LOG_STORE], 'readwrite');
+        const tx = database.transaction([STORE_NAME, CATCH_RECOVERY_STORE, GPS_LOG_STORE, RECOVERY_STORE], 'readwrite');
+        let changed = false;
+        if (key) {
+          const records = tx.objectStore(RECOVERY_STORE);
+          const currentRequest = records.get(key);
+          currentRequest.onsuccess = () => {
+            const current = currentRequest.result?.value ?? null;
+            if (current !== null && current !== raw) {
+              changed = true;
+              tx.abort();
+              return;
+            }
+            records.delete(key);
+            if (!isTripEdit) {
+              for (const prefix of [ACTIVE_DRAFT_MARKER, INACTIVE_DRAFT_MARKER, ENDED_DRAFT_MARKER]) {
+                records.delete(draftMarkerKey(prefix, key));
+              }
+            }
+          };
+        }
         const catches = tx.objectStore(CATCH_RECOVERY_STORE);
         const cursorRequest = catches.openCursor();
         cursorRequest.onsuccess = () => {
@@ -6274,6 +6630,12 @@
           const drafts = tx.objectStore(STORE_NAME);
           const draftRequest = drafts.get(tripId);
           draftRequest.onsuccess = () => {
+            if (expectedBackup && draftRequest.result !== undefined
+                && JSON.stringify(draftRequest.result) !== JSON.stringify(expectedBackup)) {
+              changed = true;
+              tx.abort();
+              return;
+            }
             if (draftRequest.result?.status === 'active') drafts.delete(tripId);
           };
           const gps = tx.objectStore(GPS_LOG_STORE);
@@ -6283,10 +6645,9 @@
           };
         }
         tx.oncomplete = resolve;
-        tx.onerror = tx.onabort = () => reject(tx.error || new Error('復元用データの削除に失敗しました'));
+        tx.onerror = tx.onabort = () => reject(tx.error || new Error(changed
+          ? '復元用データが変更されたため削除を中止しました' : '復元用データの削除に失敗しました'));
       });
-      if (localStorage.getItem(key) !== raw) throw new Error('復元用データが変更されたため端末内の記録は保持しました');
-      localStorage.removeItem(key);
     }
     
     // ★追加：潮流画像ホワイトリストキャッシュ（グローバル）
@@ -6321,10 +6682,7 @@
       // }
     ];
     
-    let draftLocalLoadFailed = false;
     let draftRecoveredFromIndexedDB = false;
-    const declinedTripRecoveries = [];
-    // ドラフト読み込みのフォールバック実装
     const loadDraft = () => {
       const defaultDraft = { 
         tripId: uuid(), 
@@ -6339,127 +6697,267 @@
         tideImageRegionId: null,       // ★追加：潮流画像取得リージョンID
         updatedAt: new Date().toISOString() 
       };
-      if (!ENABLE_STARTUP_RECOVERY) return normalizeDraftTopics(defaultDraft);
-      
-      try {
-        // 【1】localStorage から取得を試みる
-        let selected = null;
-        const pending = pendingTripIds();
-        for (const key of storedRecoveryKeys(LS_KEY)) {
-          const raw = localStorage.getItem(key);
-          if (!raw) continue;
-          const p = JSON.parse(raw);
-          if (!p || typeof p !== 'object' || !p.tripId) throw new Error('釣行ドラフトの形式が不正です');
-          if (p.status !== 'active' || pending.has(String(p.tripId))) continue;
-          if (!confirm(`釣行途中の記録を復元しますか？\n釣行ID: ${p.tripId}\n更新: ${p.updatedAt || '不明'}\n「キャンセル」を選ぶと、入力途中の釣果・写真と記録途中のGPSログを含む、端末内の復元用データを削除します。他の復元データが使用中のGPSログ、送信待ち、クラウド上の写真は削除しません。`)) {
-            declinedTripRecoveries.push({ key, raw, tripId: String(p.tripId) });
-            continue;
-          }
-          selected = { key, p };
-          break;
-        }
-        if (selected) {
-          const { key, p } = selected;
-          activeDraftStorageKey = key;
-          const loadedDraft = {
-            ...p,
-            tripId: p.tripId || uuid(),
-            status: p.status || 'idle',
-            catches: p.catches || [],
-            weather_timeline: p.weather_timeline || [],
-            gps_track: p.gps_track || null,
-            gps_logging: p.gps_logging || null,
-            topics: p.topics || [],
-            tide_chart_images: p.tide_chart_images || [],
-            startedAt: p.startedAt,
-            endedAt: p.endedAt,
-            lat: p.lat,
-            lng: p.lng,
-            selected_location_name: p.selected_location_name,
-            selected_location_lat: p.selected_location_lat,
-            selected_location_lng: p.selected_location_lng,
-            selected_location_code: p.selected_location_code,
-            start_location_candidates: p.start_location_candidates,
-            start_weather: p.start_weather,
-            end_weather: p.end_weather,
-            start_tide: p.start_tide,
-            tide_daily_cache: p.tide_daily_cache || {},
-            start_water_temp: p.start_water_temp ?? null,
-            manualStarted: !!p.manualStarted,
-            shouldFetchTideImages: !!p.shouldFetchTideImages,  // ★追加：フラグを復元
-            tideImageRegionId: p.tideImageRegionId || null,    // ★追加：リージョンIDを復元
-            upload_request_id: p.upload_request_id || null,
-            _unsentPayload: p._unsentPayload || null,
-            _unsentSignature: p._unsentSignature || null,
-            updatedAt: p.updatedAt || new Date().toISOString()
-          };
-          return normalizeDraftTopics(loadedDraft);
-        }
-      } catch (e) {
-        draftLocalLoadFailed = true;
-        console.warn('[Draft] localStorage load failed:', e.message);
-        alert('保存された釣行データを読み込めません。元のデータは変更していません: ' + e.message);
-      }
-      
       return normalizeDraftTopics(defaultDraft);
     };
     
     let draftStorageWarningShown = false;
-    let draftIdbStorageWarningShown = false;
-    // ドラフト保存のハイブリッド実装
     const saveDraft = async (d) => {
       d.updatedAt = new Date().toISOString();
       if (tripEditSessionActive && tripEditPreviousDraft && d === draft) {
-        saveTripEditSessionState();
+        await saveTripEditSessionState();
         return;
       }
       
-      // 【1】localStorage に保存
       try {
-        localStorage.setItem(activeDraftStorageKey, JSON.stringify(d));
+        await writeLocalDraft(activeDraftStorageKey, d);
         draftStorageWarningShown = false;
-        console.log('[Draft] Saved to localStorage');
+        console.log('[Draft] Saved to IndexedDB');
       } catch (e) {
-        console.warn('[Draft] localStorage save failed (PWA mode?):', e.message);
+        console.warn('[Draft] Recovery save failed:', e.message);
         if (!draftStorageWarningShown) {
           draftStorageWarningShown = true;
           showError('釣行の復元用データを端末に保存できません。ブラウザ再起動後に復元できない可能性があります。');
         }
       }
       
-      // 【2】IndexedDB に保存（sync完了を待機）
-      // ★修正：LocalStorage と IndexedDB の同期を保証するため await を追加
-      if (db) {
-        try {
-          await saveDraftToIndexedDB(d);
-          draftIdbStorageWarningShown = false;
-          console.log('[Draft] Saved to IndexedDB');
-        } catch (err) {
-          console.warn('[Draft] IndexedDB save failed:', err.message);
-          if (!draftIdbStorageWarningShown) {
-            draftIdbStorageWarningShown = true;
-            showError('釣行のIndexedDBへの保存に失敗しました: ' + (err?.message || err));
-          }
-        }
-      }
-
       if (tripEditSessionActive) {
-        saveTripEditSessionState();
+        await saveTripEditSessionState();
+      }
+      if (d._unsentTripEditKey) {
+        try {
+          await saveUnsentTripEditState(d, activeDraftStorageKey, pendingEnd,
+            d === draft ? uploadReviewDraftBackup : null, d === draft ? uploadReviewPendingEndBackup : null);
+        } catch (error) {
+          console.error('[UnsentTrip] edit recovery save failed:', error);
+          showError('編集中の復元データを保存できません: ' + (error?.message || error));
+        }
       }
     };
     // ★修正（v1.5.2b）：秒を表示しない（分までとする）
     const fmtLocal = iso => { try{return new Date(iso).toLocaleString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });}catch{return '—'}; };
 
     let draft = loadDraft();
+    let recoveryInProgress = false;
     let tripEditSessionActive = false;
     let tripEditPreviousDraft = null;
     let tripEditWasPastTrip = false;
     let tripEditSessionSaveTimer = null;
+    let tripEditSessionWriteTail = Promise.resolve();
     let tripEditSessionSaveFailed = false;
     let lastTripEditRequest = null;
     let legacyTripEdit = null;
+    let linkedUnsentEdit = null;
     let recoveredUnsentPayload = draft._unsentPayload || null;
     let recoveredUnsentSignature = draft._unsentSignature || null;
+
+    function recoveryDate(value) {
+      return value && !Number.isNaN(new Date(value).getTime()) ? fmtLocal(value) : '不明';
+    }
+
+    function recoveryLocation(value) {
+      if (value.selected_location_name) return value.selected_location_name;
+      const lat = value.selected_location_lat ?? value.lat;
+      const lng = value.selected_location_lng ?? value.lng;
+      return lat != null && lng != null && lat !== '' && lng !== '' ? `${lat}, ${lng}` : '不明';
+    }
+
+    function normalizeRecoveryDraft(value) {
+      return normalizeDraftTopics({
+        ...value,
+        catches: value.catches || [],
+        weather_timeline: value.weather_timeline || [],
+        gps_track: value.gps_track || null,
+        gps_logging: value.gps_logging || null,
+        tide_chart_images: value.tide_chart_images || [],
+        tide_daily_cache: value.tide_daily_cache || {}
+      });
+    }
+
+    async function readActiveTripBackup(tripId) {
+      const idb = await loadDraftFromIndexedDB(tripId);
+      return idb?.status === 'active' ? idb : null;
+    }
+
+    async function readGpsRecordWithRetry(tripId) {
+      while (true) {
+        try {
+          const database = await initIndexedDB();
+          const record = await new Promise((resolve, reject) => {
+            const tx = database.transaction(GPS_LOG_STORE, 'readonly');
+            const request = tx.objectStore(GPS_LOG_STORE).get(String(tripId));
+            let result;
+            request.onsuccess = () => { result = request.result; };
+            tx.oncomplete = () => resolve(result || null);
+            tx.onerror = tx.onabort = () => reject(request.error || tx.error || new Error('GPS記録を読み込めません'));
+          });
+          return { record, reset: false };
+        } catch (error) {
+          console.error('[GPS] read failed:', error);
+          if (!confirm('GPS記録を読み込めませんでした。再度読み込みますか？\n\n'
+            + 'キャンセルすると、この釣行の保存済みGPS軌跡を破棄し、空の状態で続行します。'
+            + '送信待ちのGPSログは削除しません。')) {
+            return { record: null, reset: true };
+          }
+        }
+      }
+    }
+
+    function emptyGpsRecord(trip, state = 'paused') {
+      const date = trip.startedAt ? new Date(trip.startedAt) : new Date();
+      const d = isFinite(date.getTime()) ? date : new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+      return { tripId: String(trip.tripId), fileName: `FTM_${stamp}_${String(trip.tripId).slice(0, 8)}.gpx`,
+        state, segments: [], points: [], uploadStatus: 'none', attempts: 0, createdAt: Date.now() };
+    }
+
+    async function resetGpsRecord(trip, newRecord, beforeReset) {
+      if (beforeReset) await beforeReset();
+      const database = await initIndexedDB();
+      await new Promise((resolve, reject) => {
+        const tx = database.transaction(GPS_LOG_STORE, 'readwrite');
+        const store = tx.objectStore(GPS_LOG_STORE);
+        const request = store.get(String(trip.tripId));
+        let pending = false;
+        request.onsuccess = () => {
+          if (request.result && request.result.uploadStatus !== 'none') {
+            pending = true;
+            tx.abort();
+            return;
+          }
+          if (newRecord) {
+            const write = store.put(newRecord);
+            write.onerror = () => reportStorageQuota(write.error);
+          } else {
+            store.delete(String(trip.tripId));
+          }
+        };
+        tx.oncomplete = resolve;
+        tx.onerror = tx.onabort = () => reject(request.error || tx.error || new Error(pending
+          ? '送信待ちのGPSログがあるため空にできません' : 'GPS記録を空にできません'));
+      });
+      if (newRecord) scheduleStorageCapacityCheck();
+      if (trip.gps_track?.source === 'auto_log') trip.gps_track = null;
+    }
+
+    async function confirmGpsRecovery(recoveredDraft, beforeDelete) {
+      const result = await readGpsRecordWithRetry(recoveredDraft.tripId);
+      if (result.reset) {
+        const enabled = !!recoveredDraft.gps_logging?.enabled;
+        const state = recoveredDraft.gps_logging?.state === 'recording' ? 'recording' : 'paused';
+        const record = enabled ? emptyGpsRecord(recoveredDraft, state) : null;
+        await resetGpsRecord(recoveredDraft, record, beforeDelete);
+        recoveredDraft.gps_logging = record ? { enabled: true, state } : null;
+        return { proceed: true, changed: true, deleted: true, hasRecord: !!record, record };
+      }
+      const record = result.record;
+      if (!record || record.uploadStatus !== 'none') {
+        return { proceed: true, changed: false, deleted: false, hasRecord: false, record: null };
+      }
+      if (!Array.isArray(record.points) || !Array.isArray(record.segments)
+          || !['recording', 'paused'].includes(record.state)) {
+        throw new Error('GPS記録の形式が不正です');
+      }
+      if (confirm('釣行中のGPS記録があります。復元しますか？')) {
+        const changed = !recoveredDraft.gps_logging?.enabled || recoveredDraft.gps_logging.state !== record.state;
+        recoveredDraft.gps_logging = { ...recoveredDraft.gps_logging, enabled: true, state: record.state };
+        return { proceed: true, changed, deleted: false, hasRecord: true, record };
+      }
+      if (beforeDelete) await beforeDelete();
+      const database = await initIndexedDB();
+      await new Promise((resolve, reject) => {
+        const tx = database.transaction(GPS_LOG_STORE, 'readwrite');
+        const store = tx.objectStore(GPS_LOG_STORE);
+        const request = store.get(String(recoveredDraft.tripId));
+        let changed = false;
+        request.onsuccess = () => {
+          if (JSON.stringify(request.result) !== JSON.stringify(record)) {
+            changed = true;
+            tx.abort();
+            return;
+          }
+          store.delete(String(recoveredDraft.tripId));
+        };
+        tx.oncomplete = resolve;
+        tx.onerror = tx.onabort = () => reject(tx.error || new Error(changed
+          ? 'GPS記録が変更されたため削除を中止しました' : 'GPS記録を削除できません'));
+      });
+      recoveredDraft.gps_logging = null;
+      if (recoveredDraft.gps_track?.source === 'auto_log') recoveredDraft.gps_track = null;
+      return { proceed: true, changed: true, deleted: true, hasRecord: true, record: null };
+    }
+
+    async function offerTripRecovery() {
+      if (!ENABLE_RECOVERY) return false;
+      try {
+        const keys = await storedRecoveryKeys(LS_KEY);
+        const records = await Promise.all(keys.map(async key => {
+          const raw = await recoveryGet(key);
+          const value = JSON.parse(raw);
+          if (!value || typeof value !== 'object' || !value.tripId) throw new Error('釣行ドラフトの形式が不正です');
+          return { key, raw, value };
+        }));
+        const pending = await pendingTripIds();
+        const eligible = value => value?.tripId && value.status === 'active' && !value._unsentTripEditKey
+          && (!pending.has(String(value.tripId)) || value._unsentEntry);
+        const candidates = records.filter(({ value }) => eligible(value));
+        const database = await initIndexedDB();
+        const backups = await new Promise((resolve, reject) => {
+          const request = database.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).getAll();
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error || new Error('釣行の控えを読み込めません'));
+        });
+        const recordedIds = new Set(records.map(({ value }) => String(value.tripId)));
+        for (const value of backups) {
+          if (eligible(value) && !recordedIds.has(String(value.tripId))) {
+            candidates.push({ key: null, raw: null, value });
+          }
+        }
+        for (const candidate of candidates) {
+          const restore = confirm('釣行途中の記録があります。復元しますか？');
+          if (!restore) {
+            await deleteRecoveryState({ key: candidate.key, raw: candidate.raw,
+              tripId: String(candidate.value.tripId), isTripEdit: false, activeTrip: true,
+              expectedBackup: candidate.key ? null : candidate.value });
+            continue;
+          }
+          await gpsInitPromise;
+          const backup = candidate.key ? await readActiveTripBackup(candidate.value.tripId) : null;
+          const value = backup && new Date(backup.updatedAt) > new Date(candidate.value.updatedAt || 0)
+            ? backup : candidate.value;
+          if (candidate.key && await recoveryGet(candidate.key) !== candidate.raw) {
+            throw new Error('復元用データが変更されたため復元を中止しました');
+          }
+          const restored = normalizeRecoveryDraft(value);
+          const gpsDecision = await confirmGpsRecovery(restored, async () => {
+            if (candidate.key && await recoveryGet(candidate.key) !== candidate.raw) {
+              throw new Error('復元用データが変更されたためGPS記録の削除を中止しました');
+            }
+          });
+          if (!gpsDecision.proceed) return true;
+          if (candidate.key && await recoveryGet(candidate.key) !== candidate.raw) {
+            throw new Error('復元用データが変更されたため復元を中止しました');
+          }
+          if (candidate.key) activeDraftStorageKey = candidate.key;
+          draftRecoveredFromIndexedDB = !candidate.key;
+          draft = restored;
+          recoveredUnsentPayload = draft._unsentPayload || null;
+          recoveredUnsentSignature = draft._unsentSignature || null;
+          await GpsLogger.restore(gpsDecision.record);
+          GpsLogger.refreshUI();
+          if (gpsDecision.changed) await saveDraft(draft);
+          render();
+          showView('record');
+          await offerCatchFormRecovery();
+          return true;
+        }
+        return false;
+      } catch (error) {
+        console.error('[Draft] recovery failed:', error);
+        alert('釣行の復元または削除に失敗しました。端末内のデータを確認してください: ' + (error?.message || error));
+        return true;
+      }
+    }
 
     function scheduleTripEditSessionSave() {
       if (!tripEditSessionActive) return;
@@ -6484,21 +6982,26 @@
       if (btnSaveTripEditBtn) btnSaveTripEditBtn.style.cssText = '';
     }
 
-    function readTripEditSessionState() {
+    async function readTripEditSessionState() {
       try {
-        const raw = localStorage.getItem(activeEditSessionStorageKey);
+        await tripEditSessionWriteTail;
+        const raw = await recoveryGet(activeEditSessionStorageKey);
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return null;
         return parsed;
-      } catch (_) {
-        return null;
+      } catch (error) {
+        console.error('[TripEditSession] read failed:', error);
+        throw error;
       }
     }
 
-    function finishTripEditSession() {
+    async function finishTripEditSession() {
       try {
-        localStorage.removeItem(activeEditSessionStorageKey);
+        if (tripEditSessionSaveTimer) clearTimeout(tripEditSessionSaveTimer);
+        tripEditSessionSaveTimer = null;
+        await tripEditSessionWriteTail;
+        await recoveryRemove(activeEditSessionStorageKey);
       } catch (error) {
         showError('編集中の復元データを削除できません: ' + (error?.message || error));
         return false;
@@ -6507,6 +7010,7 @@
       tripEditSessionActive = false;
       lastTripEditRequest = null;
       legacyTripEdit = null;
+      linkedUnsentEdit = null;
       tripEditWasPastTrip = false;
       activeEditSessionStorageKey = `${TRIP_EDIT_SESSION_KEY}:${uuid()}`;
       if (tripEditPreviousDraft) {
@@ -6517,7 +7021,7 @@
       return true;
     }
 
-    function saveTripEditSessionState() {
+    async function saveTripEditSessionState() {
       if (!tripEditSessionActive || !draft?.tripId) return;
       try {
         const payload = {
@@ -6529,6 +7033,7 @@
           tripEditOriginalRaw: tripEditOriginalRaw || null,
           lastTripEditRequest,
           legacyTripEdit,
+          linkedUnsentEdit,
           form: {
             startedAt: editTripStarted ? getDateTimeSelectorValue(editTripStarted) : '',
             endedAt: editTripEnded ? getDateTimeSelectorValue(editTripEnded) : '',
@@ -6537,7 +7042,11 @@
             memo: document.getElementById('editTripMemo') ? String(document.getElementById('editTripMemo').value || '') : ''
           }
         };
-        localStorage.setItem(activeEditSessionStorageKey, JSON.stringify(payload));
+        const key = activeEditSessionStorageKey;
+        const serialized = JSON.stringify(payload);
+        const write = tripEditSessionWriteTail.then(() => recoverySet(key, serialized));
+        tripEditSessionWriteTail = write.catch(() => {});
+        await write;
         tripEditSessionSaveFailed = false;
         return true;
       } catch (err) {
@@ -6550,8 +7059,8 @@
       }
     }
 
-    function restoreTripEditSessionStateIfAny() {
-      const saved = readTripEditSessionState();
+    async function restoreTripEditSessionStateIfAny() {
+      const saved = await readTripEditSessionState();
       if (!saved || String(saved.tripId || '') !== String(draft?.tripId || '')) return;
 
       if (saved.draft && typeof saved.draft === 'object') {
@@ -6562,6 +7071,7 @@
       }
       lastTripEditRequest = saved.lastTripEditRequest || null;
       legacyTripEdit = saved.legacyTripEdit || null;
+      linkedUnsentEdit = saved.linkedUnsentEdit || null;
 
       const f = saved.form || {};
       if (editTripStarted && typeof f.startedAt === 'string') setDateTimeSelectorValue(editTripStarted, f.startedAt);
@@ -6575,54 +7085,133 @@
 
     async function offerTripEditRecovery(tripId = null) {
       try {
-        const legacyQueue = await readLegacyUploadQueue();
-        for (const entry of legacyQueue) {
-          const queuedPayload = entry.item.payload || entry.item;
-          if (queuedPayload?.action !== 'update' || (tripId && String(queuedPayload.tripId) !== String(tripId))) continue;
-          const { _queued_retry, ...payload } = queuedPayload;
-          if (!payload.tripId || !Array.isArray(payload.catches)) {
-            throw new Error('以前の編集送信待ちの内容を確認できません。元のデータは保持しています');
-          }
-          const source = entry.source === 'idb'
-            ? `idb:${entry.item.id}` : `local:${JSON.stringify(entry.item)}`;
-          const alreadySaved = storedRecoveryKeys(TRIP_EDIT_SESSION_KEY).some(key => {
-            const saved = JSON.parse(localStorage.getItem(key));
-            return saved?.legacyTripEdit?.source === source
-              && JSON.stringify(saved.legacyTripEdit.payload) === JSON.stringify(payload);
-          });
-          if (!alreadySaved) {
-            const restored = normalizeDraftTopics(draftFromUnsentTrip(JSON.parse(JSON.stringify(entry.item))));
-            if (String(restored.tripId) !== String(payload.tripId)) {
-              throw new Error('以前の編集送信待ちと復元データの釣行IDが一致しません');
-            }
-            const baseline = buildMergedUpdatePayload(payload, buildTripPayload(restored, 'update'));
-            const legacy = { source, payload, signature: JSON.stringify({ ...baseline, request_id: null }) };
-            const saved = {
-              version: 1, savedAt: new Date().toISOString(), tripId: String(payload.tripId),
-              wasEditingPastTrip: true, draft: restored, tripEditOriginalRaw: payload,
-              lastTripEditRequest: null, legacyTripEdit: legacy, form: {}
-            };
-            localStorage.setItem(`${TRIP_EDIT_SESSION_KEY}:${uuid()}`, JSON.stringify(saved));
-          }
-          await removeUnsentTrip(entry);
-        }
-        for (const key of storedRecoveryKeys(TRIP_EDIT_SESSION_KEY)) {
-          const raw = localStorage.getItem(key);
+        await gpsInitPromise;
+        for (const key of await storedRecoveryKeys(TRIP_EDIT_SESSION_KEY)) {
+          const raw = await recoveryGet(key);
           const saved = JSON.parse(raw);
           if (!saved?.draft || !saved.tripId || String(saved.draft.tripId) !== String(saved.tripId)) {
             throw new Error('編集状態の形式が不正です');
           }
           if (tripId && String(saved.tripId) !== String(tripId)) continue;
-          if (!confirm(`釣行の編集中の状態を復元しますか？\n釣行ID: ${saved.tripId}\n更新: ${saved.savedAt || '不明'}\n「キャンセル」を選ぶと、入力途中の釣果・写真と該当する記録途中のGPSログを含む、端末内の編集復元用データを削除します。他の復元データが使用中のGPSログ、送信待ち、クラウド上の写真は削除しません。`)) {
+          const startedAt = typeof saved.form?.startedAt === 'string' ? saved.form.startedAt : saved.draft.startedAt;
+          const endedAt = typeof saved.form?.endedAt === 'string' ? saved.form.endedAt : saved.draft.endedAt;
+          if (!confirm(`釣行の編集中の状態を復元しますか？\n釣行ID: ${saved.tripId}\n開始日時: ${recoveryDate(startedAt)}\n終了日時: ${recoveryDate(endedAt)}\n場所: ${recoveryLocation(saved.draft)}`)) {
             await deleteRecoveryState({ key, raw, tripId: String(saved.tripId), isTripEdit: true,
               activeTrip: saved.draft.status === 'active' && !saved.wasEditingPastTrip });
+            if (saved.kind === 'unsentTrip' && saved.draftKey) {
+              const tripRaw = await recoveryGet(saved.draftKey);
+              if (tripRaw) {
+                const trip = JSON.parse(tripRaw);
+                if (trip._unsentTripEditKey !== key || String(trip.tripId) !== String(saved.tripId)) {
+                  throw new Error('釣行の復元データが変更されました');
+                }
+                await deleteRecoveryState({ key: saved.draftKey, raw: tripRaw,
+                  tripId: String(saved.tripId), isTripEdit: false, activeTrip: true });
+              } else {
+                const backup = await readActiveTripBackup(saved.tripId);
+                if (backup) {
+                  if (backup._unsentTripEditKey !== key) throw new Error('釣行の控えが変更されました');
+                  await deleteRecoveryState({ key: null, raw: null, tripId: String(saved.tripId),
+                    isTripEdit: false, activeTrip: true, expectedBackup: backup });
+                }
+              }
+            }
             continue;
           }
-          const previousDraft = draft;
+          if (await recoveryGet(key) !== raw) throw new Error('編集復元データが変更されたため復元を中止しました');
+          if (saved.kind === 'unsentTrip') {
+            if (draft.status === 'active' || tripEditSessionActive) throw new Error('現在の釣行または編集を終了してください');
+            if (!saved.draftKey || saved.draft._unsentTripEditKey !== key || !saved.draft._unsentEntry) {
+              throw new Error('未送信の釣行の編集状態が不正です');
+            }
+            const tripRaw = await recoveryGet(saved.draftKey);
+            const trip = tripRaw ? JSON.parse(tripRaw) : null;
+            if (trip && (trip._unsentTripEditKey !== key || String(trip.tripId) !== String(saved.tripId))) {
+              throw new Error('釣行の復元データが変更されました');
+            }
+            const backup = await readActiveTripBackup(saved.tripId);
+            if (backup && backup._unsentTripEditKey !== key) throw new Error('釣行の控えが変更されました');
+            const value = [saved.draft, trip, backup].filter(Boolean).reduce((latest, candidate) =>
+              new Date(candidate.updatedAt || 0) > new Date(latest.updatedAt || 0) ? candidate : latest);
+            draft = normalizeRecoveryDraft(value);
+            activeDraftStorageKey = saved.draftKey;
+            recoveredUnsentPayload = draft._unsentPayload || null;
+            recoveredUnsentSignature = draft._unsentSignature || null;
+            pendingEnd = saved.pendingEnd || { endedAt: draft.endedAt, end_weather: draft.end_weather };
+            clearUploadReviewBackup();
+            uploadReviewDraftBackup = saved.reviewDraft || null;
+            uploadReviewPendingEndBackup = saved.reviewEnd || null;
+            showView('record');
+            render();
+            openUploadReview();
+            await offerCatchFormRecovery();
+            return true;
+          }
+          const originalDraft = draft;
+          let previousDraft = originalDraft;
           const previousRaw = tripEditOriginalRaw;
+          const previousStorageKey = activeDraftStorageKey;
+          const previousIdbFallback = draftRecoveredFromIndexedDB;
+          let recoveryStorageKey = previousStorageKey;
+          let recoveryStorageRaw = null;
+          let recoveryIdbFallback = previousIdbFallback;
           const isPastEdit = saved.wasEditingPastTrip ?? (saved.draft.status !== 'active' && String(previousDraft.tripId) !== String(saved.tripId));
+          const shouldRestoreGps = !isPastEdit && (previousDraft.status !== 'active' || String(previousDraft.tripId) !== String(saved.tripId));
           if (isPastEdit && !saved.tripEditOriginalRaw) throw new Error('編集元データがありません');
+          if (shouldRestoreGps) {
+            if (previousDraft.status === 'active') throw new Error('別の釣行が進行中です');
+            let original = null;
+            for (const draftKey of await storedRecoveryKeys(LS_KEY)) {
+              const draftRaw = await recoveryGet(draftKey);
+              const value = JSON.parse(draftRaw);
+              if (value?.status === 'active' && String(value.tripId) === String(saved.tripId)) {
+                original = { key: draftKey, raw: draftRaw, value };
+                break;
+              }
+            }
+            const backup = await readActiveTripBackup(saved.tripId);
+            if (await recoveryGet(key) !== raw) throw new Error('編集復元データが変更されたため復元を中止しました');
+            if (backup && (!original || new Date(backup.updatedAt) > new Date(original.value.updatedAt || 0))) {
+              original = { key: original?.key || null, raw: original?.raw || null, value: backup };
+            }
+            if (!original) throw new Error('編集中の釣行の元データがありません');
+            if (original.key && await recoveryGet(original.key) !== original.raw) {
+              throw new Error('釣行の元データが変更されたため復元を中止しました');
+            }
+            previousDraft = normalizeRecoveryDraft(original.value);
+            if (original.key) {
+              recoveryStorageKey = original.key;
+              recoveryStorageRaw = original.raw;
+            }
+            recoveryIdbFallback = !original.key;
+          }
+          let gpsDecision = null;
           try {
+            if (shouldRestoreGps) {
+              const verifyRecoveryData = async () => {
+                if (await recoveryGet(key) !== raw
+                    || (recoveryStorageRaw !== null && await recoveryGet(recoveryStorageKey) !== recoveryStorageRaw)) {
+                  throw new Error('復元用データが変更されたため操作を中止しました');
+                }
+              };
+              gpsDecision = await confirmGpsRecovery(saved.draft, verifyRecoveryData);
+              if (!gpsDecision.proceed) return true;
+              await verifyRecoveryData();
+              activeDraftStorageKey = recoveryStorageKey;
+              draftRecoveredFromIndexedDB = recoveryIdbFallback;
+              const baseGpsChanged = gpsDecision.hasRecord
+                && (previousDraft.gps_logging?.enabled !== saved.draft.gps_logging?.enabled
+                  || previousDraft.gps_logging?.state !== saved.draft.gps_logging?.state
+                  || (gpsDecision.deleted && previousDraft.gps_track?.source === 'auto_log'));
+              if (gpsDecision.changed || baseGpsChanged) {
+                previousDraft.gps_logging = saved.draft.gps_logging ? { ...saved.draft.gps_logging } : null;
+                if (gpsDecision.deleted && previousDraft.gps_track?.source === 'auto_log') {
+                  previousDraft.gps_track = null;
+                }
+                await recoverySet(key, JSON.stringify(saved));
+                await saveDraft(previousDraft);
+              }
+            }
             activeEditSessionStorageKey = key;
             tripEditPreviousDraft = previousDraft;
             tripEditWasPastTrip = isPastEdit;
@@ -6630,11 +7219,12 @@
             tripEditOriginalRaw = saved.tripEditOriginalRaw || null;
             lastTripEditRequest = saved.lastTripEditRequest || null;
             legacyTripEdit = saved.legacyTripEdit || null;
-            openTripEditModal();
+            linkedUnsentEdit = saved.linkedUnsentEdit || null;
+            await openTripEditModal();
             await offerCatchFormRecovery();
-            if (!isPastEdit && String(previousDraft.tripId) !== String(saved.tripId)) {
+            if (shouldRestoreGps) {
               try {
-                await GpsLogger.restore();
+                await GpsLogger.restore(gpsDecision.record);
                 GpsLogger.refreshUI();
               } catch (gpsErr) {
                 console.error('[GPS] edit recovery failed:', gpsErr);
@@ -6642,10 +7232,12 @@
               }
             }
           } catch (err) {
-            draft = previousDraft;
+            draft = originalDraft;
             tripEditPreviousDraft = null;
             tripEditWasPastTrip = false;
             tripEditOriginalRaw = previousRaw;
+            activeDraftStorageKey = previousStorageKey;
+            draftRecoveredFromIndexedDB = previousIdbFallback;
             legacyTripEdit = null;
             tripEditSessionActive = false;
             activeEditSessionStorageKey = `${TRIP_EDIT_SESSION_KEY}:${uuid()}`;
@@ -6744,36 +7336,50 @@
       };
 
       // ---- IndexedDB ----
-      const idbReq = (req) => new Promise((resolve) => {
+      const idbReq = (req) => new Promise((resolve, reject) => {
         req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(undefined);
+        req.onerror = () => reject(req.error || new Error('GPSログの読み書きに失敗しました'));
       });
       const store = (mode) => db.transaction(GPS_LOG_STORE, mode).objectStore(GPS_LOG_STORE);
       const putRecord = async (rec, strict = false) => {
         if (!db || !rec) return;
-        try { await idbReq(store('readwrite').put(rec)); } catch (e) { if (strict) throw e; console.warn('[GPS] put failed:', e?.message || e); }
+        try {
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(GPS_LOG_STORE, 'readwrite');
+            const request = tx.objectStore(GPS_LOG_STORE).put(rec);
+            request.onerror = () => reportStorageQuota(request.error);
+            tx.oncomplete = resolve;
+            tx.onerror = tx.onabort = () => reject(request.error || tx.error || new Error('GPSログの保存に失敗しました'));
+          });
+          scheduleStorageCapacityCheck();
+          return true;
+        } catch (error) {
+          reportStorageQuota(error);
+          if (strict) throw error;
+          console.warn('[GPS] put failed:', error);
+          showError('GPSログを端末に保存できません: ' + (error?.message || error));
+          return false;
+        }
       };
       const getRecord = async (tripId) => {
-        if (!db) return null;
-        try { return (await idbReq(store('readonly').get(tripId))) || null; } catch { return null; }
+        if (!db) throw new Error('GPSログの保存先を開けません');
+        return (await idbReq(store('readonly').get(tripId))) || null;
       };
-      const getAllRecords = async (strict = false) => {
-        if (!db) return [];
-        try { return (await idbReq(store('readonly').getAll())) || []; } catch (e) { if (strict) throw e; console.warn('[GPS] read failed:', e); return []; }
+      const getAllRecords = async () => {
+        if (!db) throw new Error('GPSログの保存先を開けません');
+        return (await idbReq(store('readonly').getAll())) || [];
       };
-      const delRecord = async (tripId, strict = false) => {
-        if (!db) return;
-        try { await idbReq(store('readwrite').delete(tripId)); } catch (e) { if (strict) throw e; console.warn('[GPS] delete failed:', e?.message || e); }
+      const delRecord = async (tripId) => {
+        if (!db) throw new Error('GPSログの保存先を開けません');
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(GPS_LOG_STORE, 'readwrite');
+          const request = tx.objectStore(GPS_LOG_STORE).delete(tripId);
+          tx.oncomplete = resolve;
+          tx.onerror = tx.onabort = () => reject(request.error || tx.error || new Error('GPSログを削除できません'));
+        });
       };
 
       // ---- 記録データ ----
-      function buildFileName() {
-        const d = draft?.startedAt ? new Date(draft.startedAt) : new Date();
-        const base = isFinite(d.getTime()) ? d : new Date();
-        const stamp = `${base.getFullYear()}${pad(base.getMonth() + 1)}${pad(base.getDate())}-${pad(base.getHours())}${pad(base.getMinutes())}`;
-        return `FTM_${stamp}_${String(draft.tripId).slice(0, 8)}.gpx`;
-      }
-
       function closeOpenSegment(rec, at) {
         const seg = rec.segments[rec.segments.length - 1];
         if (!seg || seg.end !== null) return;
@@ -6907,22 +7513,32 @@
           record = null;
         }
         if (!record) {
-          record = (await getRecord(draft.tripId)) || {
-            tripId: draft.tripId,
-            fileName: buildFileName(),
-            state: 'paused',
-            segments: [],
-            points: [],
-            uploadStatus: 'none',
-            attempts: 0,
-            createdAt: Date.now()
-          };
+          try {
+            const result = await readGpsRecordWithRetry(draft.tripId);
+            record = result.record || emptyGpsRecord(draft);
+            if (result.reset) await resetGpsRecord(draft, record);
+            if (record.uploadStatus !== 'none') {
+              record = null;
+              throw new Error('送信待ちのGPSログがあるため新しく記録できません');
+            }
+          } catch (error) {
+            record = null;
+            showError('GPSログを開始できません: ' + (error?.message || error));
+            return false;
+          }
         }
+        const previousState = record.state;
+        const previousSegments = record.segments.map(segment => ({ ...segment }));
         closeOpenSegment(record, lastActivityAt(record));
         record.state = 'recording';
         record.segments.push({ start: Date.now(), end: null });
         lastError = null;
-        await putRecord(record);
+        if (!await putRecord(record)) {
+          record.state = previousState;
+          record.segments = previousSegments;
+          refreshUI();
+          return false;
+        }
         setDraftState('recording');
         startTimers();
         try { navigator.storage?.persist?.(); } catch (_) {}
@@ -6969,7 +7585,17 @@
       // 釣行データのアップロード直前に呼ぶ。送信は行わず、永続化とメタ情報の付与のみ（高速）
       async function finalizeTrip(d) {
         if (!d) return null;
-        let rec = (record && record.tripId === d.tripId) ? record : await getRecord(d.tripId);
+        let rec = (record && record.tripId === d.tripId) ? record : null;
+        if (!rec) {
+          const result = await readGpsRecordWithRetry(d.tripId);
+          if (result.reset) {
+            await resetGpsRecord(d, null);
+            d.gps_logging = null;
+            await saveDraft(d);
+            return null;
+          }
+          rec = result.record;
+        }
         if (!rec) return d.gps_track?.source === 'auto_log' ? d.gps_track : null;
 
         if (rec.uploadStatus === 'none') {
@@ -6990,7 +7616,7 @@
           rec.state = 'ended';
           rec.uploadStatus = 'pending';
           rec.endedAt = Date.now();
-          await putRecord(rec);
+          await putRecord(rec, true);
         }
 
         d.gps_logging = { enabled: true, state: 'ended' };
@@ -7053,10 +7679,10 @@
         let maxAttempts = 0;
         let sent = 0;
         try {
-          const pending = (await getAllRecords(true)).filter((r) => r.uploadStatus === 'pending');
+          const pending = (await getAllRecords()).filter((r) => r.uploadStatus === 'pending');
           for (const rec of pending) {
             if (await uploadRecord(rec)) {
-              await delRecord(rec.tripId, true);
+              await delRecord(rec.tripId);
               sent++;
             } else {
               failed++;
@@ -7080,12 +7706,23 @@
       }
 
       // ---- 復元 ----
-      async function restore() {
-        if (!db) return;
-        const all = await getAllRecords();
+      async function restore(restoredRecord) {
         const activeTrip = tripEditSessionActive && !tripEditWasPastTrip ? draft : (tripEditPreviousDraft || draft);
         if (activeTrip?.status === 'active' && activeTrip.gps_logging?.enabled) {
-          const rec = all.find((r) => r.tripId === activeTrip.tripId && r.uploadStatus === 'none');
+          let rec = restoredRecord;
+          if (rec === undefined) {
+            const result = await readGpsRecordWithRetry(activeTrip.tripId);
+            rec = result.record;
+            if (result.reset) {
+              const state = activeTrip.gps_logging.state === 'recording' ? 'recording' : 'paused';
+              rec = emptyGpsRecord(activeTrip, state);
+              await resetGpsRecord(activeTrip, rec);
+              await saveDraft(activeTrip);
+            }
+          }
+          if (rec && (String(rec.tripId) !== String(activeTrip.tripId) || rec.uploadStatus !== 'none')) {
+            throw new Error('復元するGPS記録が一致しません');
+          }
           if (!rec) {
             activeTrip.gps_logging = null;
             saveDraft(activeTrip);
@@ -7095,7 +7732,11 @@
           if (rec.state === 'recording') {
             closeOpenSegment(rec, lastActivityAt(rec));
             rec.segments.push({ start: Date.now(), end: null });
-            await putRecord(rec);
+            if (!await putRecord(rec)) {
+              rec.state = 'paused';
+              refreshUI();
+              return;
+            }
             startTimers();
             sample();
           }
@@ -7108,6 +7749,9 @@
         if (!el) return;
         getAllRecords().then((all) => {
           el.textContent = `未送信のGPX: ${all.filter((r) => r.uploadStatus === 'pending').length}件`;
+        }).catch((error) => {
+          console.warn('[GPS] pending count read failed:', error);
+          el.textContent = '未送信のGPX: 確認できません';
         });
       }
 
@@ -7336,75 +7980,21 @@
       return { init, restore, mountBlock, promptAtTripStart, finalizeTrip, flushPending, discard, refreshUI };
     })();
 
+    const gpsInitPromise = (async () => {
+      await configInitPromise;
+      await initIndexedDB();
+      await GpsLogger.init();
+    })();
+
     // IndexedDB 初期化と非同期ロード
     const draftInitPromise = (async () => {
-      const startupDraft = draft;
-      const startupUpdatedAt = startupDraft.updatedAt;
-      let restoredDraft = startupDraft.status === 'active' ? startupDraft : null;
       try {
-        // ★追加【解決策1】：configInitPromise を待機して SHEET_ID 取得を完了させる
-        console.log('[Init] Waiting for CONFIG initialization...');
-        await configInitPromise;
-        console.log('[Init] CONFIG initialization complete, SHEET_ID:', SHEET_ID || '(not set)');
-        
-        await initIndexedDB();
-        for (const declined of declinedTripRecoveries) {
-          try {
-            await deleteRecoveryState({ ...declined, isTripEdit: false, activeTrip: true });
-          } catch (err) {
-            console.error('[Draft] recovery deletion failed:', err);
-            alert('釣行の復元用データを削除できませんでした。端末内のデータを確認してください: ' + (err?.message || err));
-          }
-        }
-        if (ENABLE_STARTUP_RECOVERY && draftLocalLoadFailed && draft === startupDraft
-            && startupDraft.status === 'idle' && startupDraft.updatedAt === startupUpdatedAt) {
-          const backups = await new Promise((resolve, reject) => {
-            const tx = db.transaction(STORE_NAME, 'readonly');
-            const request = tx.objectStore(STORE_NAME).getAll();
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error || new Error('釣行の控えを読み込めません'));
-          });
-          const candidates = backups.filter(item => item && item.tripId && item.status === 'active')
-            .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
-          for (const backup of candidates) {
-            const label = `${backup.tripId}\n更新: ${backup.updatedAt || '不明'} / 釣果: ${Array.isArray(backup.catches) ? backup.catches.length : 0}件`;
-            if (confirm(`端末内の釣行途中の控えを復元しますか？\n${label}\n「キャンセル」を選んでも、端末の読み込みエラーが解消するまで削除できません。`)) {
-              draft = normalizeDraftTopics(backup);
-              restoredDraft = draft;
-              draftRecoveredFromIndexedDB = true;
-              break;
-            } else {
-              alert('端末内の釣行データを確認できないため削除できません。データは保持しています。');
-              break;
-            }
-          }
-        }
-        if (ENABLE_STARTUP_RECOVERY) {
-          const idbDraft = await loadDraftFromIndexedDB(startupDraft.tripId);
-          if (idbDraft?.status === 'active' && startupDraft.status === 'active'
-              && startupDraft.updatedAt === startupUpdatedAt
-              && new Date(idbDraft.updatedAt) > new Date(startupDraft.updatedAt || 0)) {
-            console.log('[Init] Using newer IndexedDB version');
-            if (draft === startupDraft) restoredDraft = draft = idbDraft;
-            else if (tripEditPreviousDraft === startupDraft) tripEditPreviousDraft = idbDraft;
-          }
-        }
-
-        if (restoredDraft && draft === restoredDraft) {
-          recoveredUnsentPayload = restoredDraft._unsentPayload || null;
-          recoveredUnsentSignature = restoredDraft._unsentSignature || null;
-        }
-        try { await GpsLogger.init(); } catch (gpsErr) { console.warn('[Init] GpsLogger init failed:', gpsErr); }
-        
-        // ★追加：アプリ起動時にホワイトリスト初期化
+        await gpsInitPromise;
         await initializeTideWhitelist();
-        
         if (typeof render === 'function') render();
-        if (restoredDraft && draft === restoredDraft && !homeView.classList.contains('hidden')) showView('record');
       } catch (err) {
         console.warn('[Init] Failed to load from IndexedDB:', err);
         showError('端末内の釣行の控えを読み込めませんでした: ' + (err?.message || err));
-        if (declinedTripRecoveries.length) alert('復元を断った釣行の削除を完了できませんでした。端末内のデータを確認してください。');
         if (typeof render === 'function') render();
       }
     })();
@@ -7825,18 +8415,18 @@
     // 削除：extractAkashiTidePoints() は不要（loadHarborsFromSheet() を使用）
     
     /**
-     * ホワイトリスト（港コード・港名リスト）を localStorage に保存
+     * ホワイトリスト（港コード・港名リスト）を IndexedDB に保存
      * @param {Object} whitelist - {codes: [...], names: [...]}
      */
-    function saveTideWhitelistToStorage(whitelist) {
+    async function saveTideWhitelistToStorage(whitelist) {
       try {
         const storageKey = 'tide_akashi_whitelist_v1';
         const storageData = {
           timestamp: Date.now(),
           whitelist: whitelist
         };
-        localStorage.setItem(storageKey, JSON.stringify(storageData));
-        console.log(`[TideWhitelist:Storage:Save] ✅ Saved to localStorage`, {
+        await writeTemporaryCache(storageKey, storageData);
+        console.log(`[TideWhitelist:Storage:Save] ✅ Saved to IndexedDB`, {
           key: storageKey,
           timestamp: new Date(storageData.timestamp).toISOString(),
           codes: whitelist.codes.length,
@@ -7849,20 +8439,19 @@
     }
     
     /**
-     * localStorage からホワイトリストを復元
+     * IndexedDB からホワイトリストを復元
      * @returns {Object|null} {codes: [...], names: [...]} または null
      */
-    function loadTideWhitelistFromStorage() {
+    async function loadTideWhitelistFromStorage() {
       try {
         const storageKey = 'tide_akashi_whitelist_v1';
-        const stored = localStorage.getItem(storageKey);
-        if (!stored) {
-          console.log('[TideWhitelist:Storage:Load] ℹ️ No data in localStorage - will fetch from GAS');
+        const data = await readTemporaryCache(storageKey);
+        if (!data) {
+          console.log('[TideWhitelist:Storage:Load] ℹ️ No cached data - will fetch from GAS');
           return null;
         }
         
-        const data = JSON.parse(stored);
-        console.log('[TideWhitelist:Storage:Load] ✅ Loaded from localStorage', {
+        console.log('[TideWhitelist:Storage:Load] ✅ Loaded from IndexedDB', {
           key: storageKey,
           timestamp: new Date(data.timestamp).toISOString(),
           codes: data.whitelist.codes.length,
@@ -8142,9 +8731,7 @@
     /**
      * アプリ起動時：ホワイトリスト初期化
      * 
-     * ★修正版【localStorage 優先使用】
-     * - 【新】localStorage から港データを直接取得
-     * - localStorage がない場合のみシートから取得
+     * IndexedDB から港データを取得し、なければシートから取得
      * - フロント側で距離計算実行
      */
     async function initializeTideWhitelist() {
@@ -8152,12 +8739,12 @@
       console.time('[TideWhitelist:Init] Total time');
       
       try {
-        // Step 1: localStorage を確認
-        console.log('[TideWhitelist:Init] Step 1: Checking localStorage...');
-        let whitelist = loadTideWhitelistFromStorage();
+        // Step 1: IndexedDB を確認
+        console.log('[TideWhitelist:Init] Step 1: Checking IndexedDB...');
+        let whitelist = await loadTideWhitelistFromStorage();
         
         if (whitelist && (whitelist.codes.length > 0 || whitelist.names.length > 0)) {
-          console.log('[TideWhitelist:Init] ✅ Step 1 Result: Using cached data from localStorage');
+          console.log('[TideWhitelist:Init] ✅ Step 1 Result: Using cached data from IndexedDB');
           akashiTidePointsCache = whitelist;
           console.timeEnd('[TideWhitelist:Init] Total time');
           console.log('[TideWhitelist:Init] ✅✅✅ Initialization complete (from cache)', {
@@ -8168,18 +8755,18 @@
           return;
         }
         
-        // ★修正：Step 2: localStorage から港データを直接取得（シート経由ではなく）
-        console.log('[TideWhitelist:Init] Step 2: Loading harbor data from localStorage...');
+        // Step 2: IndexedDB から港データを取得
+        console.log('[TideWhitelist:Init] Step 2: Loading harbor data from IndexedDB...');
         console.time('[TideWhitelist:Init] Load harbor data');
         
         let harborData = null;
-        const storedHarborCache = getHarborCacheFromStorage();
+        const storedHarborCache = await getHarborCacheFromStorage();
         
         if (storedHarborCache && storedHarborCache.mapped) {
-          console.log('[TideWhitelist:Init] ✅ Harbor cache found in localStorage');
+          console.log('[TideWhitelist:Init] ✅ Harbor cache found in IndexedDB');
           harborData = storedHarborCache;
         } else {
-          // フォールバック：localStorage にない場合のみシートから取得
+          // キャッシュがない場合はシートから取得
           console.log('[TideWhitelist:Init] ⚠️ Harbor cache not found, fetching from sheet as fallback...');
           try {
             harborData = await loadHarborsFromSheet();
@@ -8198,7 +8785,7 @@
           return;
         }
         
-        console.log('[TideWhitelist:Init] ✅ Step 2 Result: Loaded', harborData.mapped.length, 'harbors from localStorage/sheet');
+        console.log('[TideWhitelist:Init] ✅ Step 2 Result: Loaded', harborData.mapped.length, 'harbors from IndexedDB/sheet');
         
         // DEBUG: 最初の 3 件の港データを確認（カラムマッピング検証用）
         console.log('[TideWhitelist:Init] [DEBUG] First 3 harbors:', 
@@ -8265,16 +8852,16 @@
           }))
         });
         
-        // Step 5: localStorage に保存
-        console.log('[TideWhitelist:Init] Step 5: Saving to localStorage...');
-        saveTideWhitelistToStorage(whitelist);
+        // Step 5: IndexedDB に保存
+        console.log('[TideWhitelist:Init] Step 5: Saving to IndexedDB...');
+        await saveTideWhitelistToStorage(whitelist);
         
         // Step 6: memory cache にセット
         console.log('[TideWhitelist:Init] Step 6: Setting memory cache...');
         akashiTidePointsCache = whitelist;
         
         console.timeEnd('[TideWhitelist:Init] Total time');
-        console.log('[TideWhitelist:Init] ✅✅✅ Initialization complete (from localStorage)', {
+        console.log('[TideWhitelist:Init] ✅✅✅ Initialization complete (from IndexedDB)', {
           codes: akashiTidePointsCache.codes.length,
           names: akashiTidePointsCache.names.length,
           timestamp: new Date().toISOString(),
@@ -8309,7 +8896,7 @@
     }
 
     // ★追加：該当リージョン判定（将来は複数海域をここで分岐）
-    function detectTideImageRegion(params) {
+    async function detectTideImageRegion(params) {
       // 座標の抽出
       const { lat: userLat, lng: userLng } = params || {};
 
@@ -8320,7 +8907,7 @@
         return null;
       }
 
-      const storedHarborCache = getHarborCacheFromStorage();
+      const storedHarborCache = await getHarborCacheFromStorage();
       if (!storedHarborCache || !storedHarborCache.mapped || storedHarborCache.mapped.length === 0) {
         console.warn('[TideImage:DetectRegion] harbor cache unavailable');
         return null;
@@ -8380,16 +8967,16 @@
      * ★修正版：座標ベースで潮位画像取得対象判定
      * 
      * GAS 依存を廃止し、フロント側で距離計算実行
-     * localStorage から港データを直接取得して判定
+     * IndexedDB から港データを取得して判定
      * 
      * @param {Object} params - 判定パラメータ
      *   形式: {lat: 緯度, lng: 経度} または {hc: 港コード, hn: 港名, lat, lng}
      * @returns {boolean} true = 対象範囲（明石25km以内） / false = 対象外
      */
-    function isTideImageEligible(params) {
+    async function isTideImageEligible(params) {
       console.log('[TideImage:Eligible] ★ Checking eligibility (coordinate-based)...');
 
-      const match = detectTideImageRegion(params);
+      const match = await detectTideImageRegion(params);
       const eligible = !!match;
 
       if (match) {
@@ -8665,52 +9252,50 @@
       });
     }
     
-    // ★追加：localStorage キャッシュ定義
+    // 港データのキャッシュキー
     const HARBOR_CACHE_KEY = 'harborData_fishing_trip';
     // ★修正：TTL を削除 - キャッシュは削除されるまで有効（港一覧はほぼ更新されないため）
 
     /**
-     * ★追加：localStorage から港データキャッシュを読み込む
+     * IndexedDB から港データキャッシュを読み込む
      */
-    function getHarborCacheFromStorage() {
+    async function getHarborCacheFromStorage() {
       try {
-        const stored = localStorage.getItem(HARBOR_CACHE_KEY);
-        if (!stored) {
-          console.log('[🔍 Harbor Cache] No cache in localStorage');
+        const parsed = await readTemporaryCache(HARBOR_CACHE_KEY);
+        if (!parsed) {
+          console.log('[🔍 Harbor Cache] No cache in IndexedDB');
           return null;
         }
         
-        const parsed = JSON.parse(stored);
-        
         // ★修正：TTL チェックを削除 - キャッシュが存在すれば常に使用
         if (parsed.data) {
-          console.log('[✅ Harbor Cache] Loaded from localStorage, data count:', parsed.data.mapped ? parsed.data.mapped.length : '?');
-          LOG.tide('[Harbor Cache] Loaded from localStorage');
+          console.log('[✅ Harbor Cache] Loaded from IndexedDB, data count:', parsed.data.mapped ? parsed.data.mapped.length : '?');
+          LOG.tide('[Harbor Cache] Loaded from IndexedDB');
           return parsed.data;
         }
         console.log('[⏰ Harbor Cache] Cache data is invalid');
         LOG.tide('[Harbor Cache] Cache data is invalid');
         return null;
       } catch (err) {
-        console.warn('[❌ Harbor Cache] Failed to parse localStorage:', err.message);
-        LOG.tide('[Harbor Cache] Failed to parse localStorage:', err.message);
+        console.warn('[❌ Harbor Cache] Failed to load IndexedDB cache:', err.message);
+        LOG.tide('[Harbor Cache] Failed to load IndexedDB cache:', err.message);
         return null;
       }
     }
 
     /**
-     * ★追加：港データを localStorage に保存
+     * 港データを IndexedDB に保存
      */
-    function saveHarborCacheToStorage(data) {
+    async function saveHarborCacheToStorage(data) {
       try {
         const cacheData = {
           version: 1,
           timestamp: Date.now(),
           data: data
         };
-        localStorage.setItem(HARBOR_CACHE_KEY, JSON.stringify(cacheData));
-        console.log('[💾 Harbor Cache] Saved to localStorage, data count:', data.mapped ? data.mapped.length : '?');
-        LOG.tide('[Harbor Cache] Saved to localStorage');
+        await writeTemporaryCache(HARBOR_CACHE_KEY, cacheData);
+        console.log('[💾 Harbor Cache] Saved to IndexedDB, data count:', data.mapped ? data.mapped.length : '?');
+        LOG.tide('[Harbor Cache] Saved to IndexedDB');
       } catch (err) {
         console.warn('[❌ Harbor Cache] Failed to save:', err.message);
         LOG.tide('[Harbor Cache] Failed to save:', err.message);
@@ -8724,11 +9309,11 @@
         return harborCache;
       }
       
-      // ★追加：localStorage キャッシュを確認
-      const storedCache = getHarborCacheFromStorage();
+      // IndexedDB キャッシュを確認
+      const storedCache = await getHarborCacheFromStorage();
       if (storedCache) {
-        console.log('[🚀 Harbor Cache] Using cache from localStorage, data count:', storedCache.mapped ? storedCache.mapped.length : '?');
-        LOG.tide('[Harbor Cache] Using cache from localStorage');
+        console.log('[🚀 Harbor Cache] Using cache from IndexedDB, data count:', storedCache.mapped ? storedCache.mapped.length : '?');
+        LOG.tide('[Harbor Cache] Using cache from IndexedDB');
         harborCache = storedCache;
         return harborCache;
       }
@@ -8782,8 +9367,8 @@
       }
       harborCache = { headers, rows, mapped };
       
-      // ★追加：新規取得したデータを localStorage に保存
-      saveHarborCacheToStorage(harborCache);
+      // 新規取得したデータを IndexedDB に保存
+      await saveHarborCacheToStorage(harborCache);
       
       console.log('[✅ Harbor Cache] harbors loaded:', mapped.length);
       LOG.tide("harbors loaded:", mapped.length);
@@ -8801,21 +9386,21 @@
       return R * 2 * Math.asin(Math.sqrt(a));
     }
 
-    // ★修正：Harbor キャッシュを確保（localStorage 優先）
+    // Harbor キャッシュを確保
     async function ensureHarborCache() {
       try {
         console.log('[ensureHarborCache] ★ Ensuring harbor cache...');
         
-        // ★修正：localStorage から直接取得
-        let cache = getHarborCacheFromStorage();
+        // IndexedDB から取得
+        let cache = await getHarborCacheFromStorage();
         
         if (cache && cache.mapped && cache.mapped.length > 0) {
-          console.log('[ensureHarborCache] ✅ Harbor cache loaded from localStorage:', cache.mapped.length, 'ports');
+          console.log('[ensureHarborCache] ✅ Harbor cache loaded from IndexedDB:', cache.mapped.length, 'ports');
           return cache;
         }
         
-        // フォールバック：localStorage にない場合のみシート取得
-        console.log('[ensureHarborCache] ⚠️ Harbor cache not in localStorage, loading from sheet...');
+        // キャッシュがない場合はシートから取得
+        console.log('[ensureHarborCache] ⚠️ Harbor cache not in IndexedDB, loading from sheet...');
         cache = await loadHarborsFromSheet();
         
         if (!cache || !cache.mapped || cache.mapped.length === 0) {
@@ -8832,19 +9417,19 @@
     }
 
     /**
-     * ★修正版：localStorage から港データを直接取得して最近接港を検出
+     * IndexedDB から港データを取得して最近接港を検出
      * 
-     * GAS経由のシート取得を廃止し、localStorage キャッシュを使用
+     * キャッシュがない場合はシートから取得
      * フロント側で距離計算実行
      */
     async function findNearestHarbor(lat, lon, radiusKm = 10){
       console.log('[findNearestHarbor] ★ Searching nearest harbor for coordinates:', { lat, lon, radiusKm });
       
-      // ★修正：localStorage から港データを直接取得
-      let storedHarborCache = getHarborCacheFromStorage();
+      // IndexedDB から港データを取得
+      let storedHarborCache = await getHarborCacheFromStorage();
       
       if (!storedHarborCache || !storedHarborCache.mapped || storedHarborCache.mapped.length === 0) {
-        console.warn('[findNearestHarbor] ⚠️ Harbor data not found in localStorage, attempting to load from sheet...');
+        console.warn('[findNearestHarbor] ⚠️ Harbor data not found in IndexedDB, attempting to load from sheet...');
         try {
           const hc = await loadHarborsFromSheet();
           if (!hc || !hc.mapped) {
@@ -11367,8 +11952,14 @@
           tripEditOriginalRaw = null;
           console.log('[TripCard] edit button clicked, attempting to open modal');
           try {
-            if (await offerTripEditRecovery(String(thisTripId))) {
-              if (tripEditSessionActive) closeTripDetailModal();
+            const savedEdits = await Promise.all((await storedRecoveryKeys(TRIP_EDIT_SESSION_KEY)).map(async key => {
+              const saved = JSON.parse(await recoveryGet(key));
+              if (!saved?.tripId || !saved.draft) throw new Error('編集状態の形式が不正です');
+              return String(saved.tripId) === String(thisTripId);
+            }));
+            const hasSavedEdit = savedEdits.some(Boolean);
+            if (hasSavedEdit) {
+              alert('この釣行の編集復元データが残っています。「釣行の確認」を開き直して復元または削除してください。');
               return;
             }
             if (!tripsCache || tripsCache.length < 2) {
@@ -11590,7 +12181,7 @@
             
             // 編集モーダルを開く
             closeTripDetailModal();
-            openTripEditModal();
+            await openTripEditModal();
             return;
             
             // ★釣行編集モーダルにデータを反映
@@ -12015,7 +12606,7 @@
             console.log('[TripCard] tripEditModal style.display:', tripEditModal.style.display);
 
           } catch (err) {
-            if (tripEditPreviousDraft) finishTripEditSession();
+            if (tripEditPreviousDraft) await finishTripEditSession();
             console.error('[TripCard] edit failed:', err);
             console.error('[TripCard] error stack:', err.stack);
             alert('編集中にエラーが発生しました: ' + err.message);
@@ -12623,10 +13214,12 @@
       return true;
     }
 
-    async function prepareNewTrip() {
-      if (draft.status === 'active') return true;
-      if (await offerTripEditRecovery()) return false;
+    async function prepareNewTrip({ offerRecovery = true } = {}) {
+      if (recoveryInProgress) return false;
+      recoveryInProgress = true;
       try {
+        if (draft.status === 'active') return true;
+        if (offerRecovery && await offerTripRecovery()) return false;
         const database = await initIndexedDB();
         await new Promise((resolve, reject) => {
           const tx = database.transaction(STORE_NAME, 'readwrite');
@@ -12640,14 +13233,17 @@
           tx.oncomplete = resolve;
           tx.onerror = tx.onabort = () => reject(tx.error || new Error('終了済みの控えを削除できません'));
         });
-        for (const key of storedRecoveryKeys(LS_KEY)) {
-          const item = JSON.parse(localStorage.getItem(key));
-          if (item?.status === 'ended') localStorage.removeItem(key);
+        const pending = await pendingTripIds();
+        for (const key of await storedRecoveryKeys(LS_KEY)) {
+          const value = JSON.parse(await recoveryGet(key));
+          if (value?.status === 'ended' && !pending.has(String(value.tripId))) await removeLocalDraft(key);
         }
         return true;
       } catch (error) {
         alert('終了済みの控えを整理できません: ' + (error?.message || error));
         return false;
+      } finally {
+        recoveryInProgress = false;
       }
     }
 
@@ -12798,7 +13394,7 @@
           // 潮流画像取得対象かどうかをフロント側で判定（座標ベース）
           console.log('[continueStartTripAfterLocationSelection] 🌀 Checking tide image eligibility...');
           try {
-            const matchedRegion = detectTideImageRegion({
+            const matchedRegion = await detectTideImageRegion({
               lat: draft.selected_location_lat,
               lng: draft.selected_location_lng
             });
@@ -13132,7 +13728,6 @@
       console.log('[openAddCatch] 🔒 Body overflow locked');
       
       catchModal.classList.remove('hidden');
-      saveCatchFormRecovery();
       console.log('[openAddCatch] catchModal display state:', {
         classList: catchModal.className,
         display: window.getComputedStyle(catchModal).display,
@@ -13216,7 +13811,6 @@
       if (inpCatchTime) setDateTimeSelectorReadOnly(inpCatchTime, false);
 
       catchModal.classList.remove('hidden');
-      saveCatchFormRecovery();
     }
     function closeCatchModal(){
       discardCatchFormRecovery();
@@ -13323,7 +13917,9 @@
       
       // ドラフトをリセット（初期状態に戻す）
       try {
-        const raw = localStorage.getItem(activeDraftStorageKey);
+        if (draft._unsentEntry) await removeUnsentTrip(draft._unsentEntry);
+        await removeUnsentTripEditState(draft);
+        const raw = await recoveryGet(activeDraftStorageKey);
         await deleteRecoveryState({ key: activeDraftStorageKey, raw, tripId: String(draft.tripId), isTripEdit: false, activeTrip: true });
         await GpsLogger.discard(draft.tripId);
       } catch (error) {
@@ -13488,10 +14084,8 @@
         } else {
           console.log('[handlePhotoSelect] Keeping trip location candidates');
         }
-        if (form === catchForm && version === photoSelectionVersion) saveCatchFormRecovery();
       } catch (err) {
         console.warn('[Photo] EXIF parse failed:', err);
-        if (form === catchForm && version === photoSelectionVersion) saveCatchFormRecovery();
       } finally {
         timeGroup.removeEventListener('input', markTimeEdited);
       }
@@ -14869,6 +15463,12 @@
       pendingEnd=null; 
       uploadReviewModal.classList.add('hidden'); 
     };
+    document.getElementById('tripMemoInput').addEventListener('input', event => {
+      if (!draft._unsentTripEditKey) return;
+      draft.memo = event.target.value;
+      if (uploadReviewDraftBackup) uploadReviewDraftBackup.memo = draft.memo;
+      saveDraft(draft);
+    });
     
     // ★追加：削除ボタンのイベントハンドラー
     if (btnDeleteTrip) {
@@ -14894,6 +15494,7 @@
       };
 
       let pendingKey = null;
+      let verified = false;
       try{
         const applied = await applyUploadReviewDatetimeEdits();
         if (!applied) return;
@@ -14921,19 +15522,51 @@
           }
         }
         pendingKey = `${UNSENT_TRIP_KEY}:${payload.request_id}`;
-        const pending = { tripId: payload.tripId, payload, draft, pendingEnd, timestamp: Date.now() };
-        localStorage.setItem(pendingKey, JSON.stringify(pending));
-        localStorage.setItem(activeDraftStorageKey, JSON.stringify(draft));
+        const oldEntry = draft._unsentEntry || null;
+        await checkUnsentBeforeReplace(oldEntry, pendingKey);
+        if (await recoveryGet(pendingKey) !== null && !sameUnsentEntry(oldEntry, { source: 'current', key: pendingKey })) {
+          throw new Error('同じ保存要求の未送信データが既にあります');
+        }
+        const pendingDraft = { ...draft };
+        delete pendingDraft._unsentEntry;
+        const pending = JSON.parse(JSON.stringify({
+          tripId: payload.tripId, payload, draft: pendingDraft, pendingEnd, timestamp: Date.now()
+        }));
+        await recoverySet(pendingKey, JSON.stringify(pending));
+        const newEntry = { source: 'current', key: pendingKey, item: pending };
+        draft._unsentEntry = newEntry;
+        await writeLocalDraft(activeDraftStorageKey, draft);
+        if (oldEntry && !sameUnsentEntry(oldEntry, newEntry)) await removeUnsentTrip(oldEntry);
 
         await sendVerifiedTrip(payload);
+        verified = true;
         clearSavedTideCache(draft);
         await saveDraft(draft);
-        localStorage.removeItem(pendingKey);
+        await removeUnsentTripEditState(draft);
+        await removeUnsentTrip(newEntry);
         pendingKey = null;
         clearDraftAndUI('アップロードが完了しました。');
       }catch(e){
         console.error('[Upload] failed:', e);
-        if (pendingKey && localStorage.getItem(pendingKey)) {
+        if (verified) {
+          alert('保存は完了しましたが、端末内のデータを整理できません: ' + (e?.message || e));
+          return;
+        }
+        let pendingSaved = false;
+        try {
+          pendingSaved = !!pendingKey && await recoveryGet(pendingKey) !== null;
+        } catch (storageError) {
+          draft.status = 'active';
+          alert('端末内の未送信データを確認できません。記録は画面に残しています: ' + (storageError?.message || storageError));
+          return;
+        }
+        if (pendingSaved) {
+          try {
+            await removeUnsentTripEditState(draft);
+          } catch (cleanupError) {
+            alert('未送信データは保存しましたが、編集状態を整理できません: ' + (cleanupError?.message || cleanupError));
+            return;
+          }
           clearDraftAndUI('保存を確認できなかったため、未送信データに残しました: ' + (e?.message || e));
         } else {
           draft.status = 'active';
@@ -15318,6 +15951,10 @@
         if (isManualForm) {
           manualTripDatetimeContexts[group.id] = { lat: formLat, lng: formLng };
         } else if (isReview) {
+          if (draft._unsentTripEditKey) {
+            await saveUnsentTripEditState(draft, activeDraftStorageKey, pendingEnd,
+              uploadReviewDraftBackup, uploadReviewPendingEndBackup);
+          }
           const text = document.getElementById(isStart ? 'uploadReviewStartText' : 'uploadReviewEndText');
           if (text) text.textContent = fmtLocal(when);
           const field = document.querySelector(`[data-review-weather="${isStart ? 'start' : 'end'}"]`);
@@ -16357,7 +16994,6 @@
       console.log('[ManualPhoto] open modal, suppressRecordView=', manualCatchSuppressRecordView);
       if (!manualCatchSuppressRecordView) showView('record');
       if (photoUploadModal) photoUploadModal.classList.remove('hidden');
-      saveCatchFormRecovery();
     }
 
     function cancelManualPhotoFlow(){
@@ -16556,7 +17192,6 @@
       
       // モーダル表示は候補取得完了後
       catchModal.classList.remove('hidden');
-      saveCatchFormRecovery();
       console.log(`[📋 MODAL] Displayed with candidates`);
     }
 
@@ -16726,7 +17361,7 @@
       // ★追加：手動フローでも潮流画像リージョン判定を実行
       if (typeof environmentLat === 'number' && typeof environmentLng === 'number' && isFinite(environmentLat) && isFinite(environmentLng)) {
         try {
-          const matchedRegion = detectTideImageRegion({
+          const matchedRegion = await detectTideImageRegion({
             lat: environmentLat,
             lng: environmentLng
           });
@@ -18103,14 +18738,14 @@
       if (btnClearEditTripGps) btnClearEditTripGps.disabled = false;
     }
 
-    function openTripEditModal(catchIndexToSelect = -1) {
+    async function openTripEditModal(catchIndexToSelect = -1) {
       if (!draft) {
         alert('データが見つかりません');
         return;
       }
 
       tripEditSessionActive = true;
-      const restoredForm = restoreTripEditSessionStateIfAny();
+      const restoredForm = await restoreTripEditSessionStateIfAny();
 
       // 釣行基本情報を入力欄に反映
       if (!restoredForm || typeof restoredForm.startedAt !== 'string') {
@@ -18145,7 +18780,7 @@
       tripEditModal.style.display = '';
       tripEditModal.classList.remove('hidden');
       showTripEditBottomButtons();
-      saveTripEditSessionState();
+      await saveTripEditSessionState();
       console.log('[uploadReviewModal] 🔓 Body overflow state managed (openTripEditModal hide)');
       console.log('[tripEditModal] 🔐 Body overflow locked (openTripEditModal)');
 
@@ -18552,10 +19187,16 @@
       tripEditModal: !!tripEditModal 
     });
     if (btnCloseTripEdit) {
-      btnCloseTripEdit.onclick = () => {
+      btnCloseTripEdit.onclick = async () => {
         console.log('[ModalButton] Close button clicked');
         document.body.style.overflow = 'auto';
-        if (!finishTripEditSession()) return;
+        try {
+          if (linkedUnsentEdit) await removeUnsentTrip(linkedUnsentEdit);
+        } catch (error) {
+          alert('未送信データを削除できません: ' + (error?.message || error));
+          return;
+        }
+        if (!await finishTripEditSession()) return;
         tripEditModal.classList.add('hidden');
         resetEditCatchState();
         const formSection = document.getElementById('editCatchFormSection');
@@ -18579,7 +19220,13 @@
         
         console.log('[ModalButton] Cancel button clicked');
         resetEditCatchState();
-        if (!finishTripEditSession()) return;
+        try {
+          if (linkedUnsentEdit) await removeUnsentTrip(linkedUnsentEdit);
+        } catch (error) {
+          alert('未送信データを削除できません: ' + (error?.message || error));
+          return;
+        }
+        if (!await finishTripEditSession()) return;
         
         // ★追加：編集フォームをリセット
         const formSection = document.getElementById('editCatchFormSection');
@@ -18632,7 +19279,6 @@
         const formSection = document.getElementById('editCatchFormSection');
         if (formSection) {
           formSection.classList.remove('hidden');
-          saveCatchFormRecovery();
           // ★修正（v1.5.4）：新規追加時はモーダル下部ボタンは表示したまま（隠さない）
           editFormCatchTime.querySelector('[data-part="trigger"]').focus();
         }
@@ -18947,7 +19593,6 @@
           };
           reader.readAsDataURL(file);
           
-          saveCatchFormRecovery();
         }
       });
     }
@@ -20007,7 +20652,7 @@
         const editedDraft = draft;
         
         const wasEditingPastTrip = !!tripEditPreviousDraft;
-        if (!finishTripEditSession()) {
+        if (!await finishTripEditSession()) {
           alert('保存は完了しましたが、編集復元データを削除できませんでした。');
           return;
         }
@@ -20030,7 +20675,7 @@
         // ★修正：成功時もボタンを再有効化（汎用関数を使用）
         setTripEditModalElementsEnabled(true);
       } catch (e) {
-        alert('アップロードに失敗しました: ' + (e?.message || e));
+        alert(e?.saveVerified ? e.message : 'アップロードに失敗しました: ' + (e?.message || e));
         
         // ★修正：エラー時もボタンを再度有効化（汎用関数を使用）
         setTripEditModalElementsEnabled(true);
@@ -20191,7 +20836,7 @@
         }
         if (legacyTripEdit && signature === legacyTripEdit.signature) {
           payload = legacyTripEdit.payload;
-          options = { queuedRetry: true };
+          options = legacyTripEdit.retryOptions || { queuedRetry: true };
         } else {
           if (!lastTripEditRequest || lastTripEditRequest.signature !== signature) {
             lastTripEditRequest = { signature, requestId: uuid() };
@@ -20206,9 +20851,38 @@
           hasEditBaseRaw: !!tripEditOriginalRaw
         });
 
-        // ★修正：手動アップロードと同じ方式で Worker 経由で送信（secrets 保護）
-        if (!saveTripEditSessionState()) throw new Error('編集内容を端末に保存できません');
+        if (!await saveTripEditSessionState()) throw new Error('編集内容を端末に保存できません');
+        const previousEntry = linkedUnsentEdit;
+        const pendingKey = `${UNSENT_TRIP_KEY}:${payload.request_id}`;
+        await checkUnsentBeforeReplace(previousEntry, pendingKey);
+        if (await recoveryGet(pendingKey) !== null
+            && !sameUnsentEntry(previousEntry, { source: 'current', key: pendingKey })) {
+          throw new Error('同じ保存要求の未送信データが既にあります');
+        }
+        const session = await readTripEditSessionState();
+        if (!session) throw new Error('編集内容を端末から確認できません');
+        session.linkedUnsentEdit = null;
+        const retryState = { payload, signature, retryOptions: options };
+        session.legacyTripEdit = retryState;
+        const pending = JSON.parse(JSON.stringify({
+          tripId: payload.tripId, payload, editSession: session, timestamp: Date.now()
+        }));
+        await recoverySet(pendingKey, JSON.stringify(pending));
+        const newEntry = { source: 'current', key: pendingKey, item: pending };
+        linkedUnsentEdit = newEntry;
+        legacyTripEdit = retryState;
+        if (!await saveTripEditSessionState()) throw new Error('未送信の編集状態を端末に保存できません');
+        if (previousEntry && !sameUnsentEntry(previousEntry, newEntry)) await removeUnsentTrip(previousEntry);
         const result = await sendVerifiedTrip(payload, options);
+        try {
+          await removeUnsentTrip(newEntry);
+          linkedUnsentEdit = null;
+          if (!await saveTripEditSessionState()) throw new Error('編集状態を端末に更新できません');
+        } catch (error) {
+          const cleanupError = new Error('保存は完了しましたが、端末内のデータを整理できません: ' + (error?.message || error));
+          cleanupError.saveVerified = true;
+          throw cleanupError;
+        }
         
         LOG.app('[Upload] response received', { 
           saved: result.saved,
@@ -20230,7 +20904,7 @@
       
       if (btnManualTrip) {
         btnManualTrip.onclick = async () => {
-          if (await prepareNewTrip()) openManualTripForm();
+          if (await prepareNewTrip({ offerRecovery: false })) openManualTripForm();
         };
       }
       if (btnAddManualCatch) {
@@ -20290,44 +20964,6 @@
           showError('釣果入力を端末に保存できません。再起動後に復元できない可能性があります。');
         }
       });
-    }
-
-    function saveCatchFormRecovery() {
-      const inline = document.getElementById('editCatchFormSection');
-      const kind = !catchModal.classList.contains('hidden') ? 'catch'
-        : !photoUploadModal.classList.contains('hidden') ? 'photo'
-        : tripEditSessionActive && !inline.classList.contains('hidden') ? 'inline' : null;
-      if (!kind || !draft?.tripId) return;
-      try {
-        if (tripEditSessionActive) saveTripEditSessionState();
-        const ids = kind === 'inline'
-          ? ['editFormCatchSpecies', 'editFormCatchSize', 'editFormCatchWeight', 'editFormCatchMethod', 'editFormLocationSelect', 'editFormCustomLat', 'editFormCustomLng']
-          : ['inpSpecies', 'inpSize', 'inpWeight', 'inpMethod', 'catchLocationSelect', 'catchCustomLat', 'catchCustomLng'];
-        const fields = Object.fromEntries(ids.map(id => [id, document.getElementById(id).value]));
-        const input = kind === 'inline' ? editFormCatchPhoto : kind === 'photo' ? manualPhotoInput : inpPhoto;
-        const fallbackFile = kind === 'inline' ? restoredEditCatchPhoto : kind === 'photo' ? restoredManualPhoto : restoredCatchPhoto;
-        const key = activeCatchRecoveryKey || `catch:${uuid()}`;
-        activeCatchRecoveryKey = key;
-        const snapshot = {
-          key, kind, savedAt: Date.now(), tripId: String(draft.tripId),
-          parentKey: tripEditSessionActive ? activeEditSessionStorageKey : activeDraftStorageKey,
-          isTripEdit: tripEditSessionActive,
-          fields,
-          time: getDateTimeSelectorValue(kind === 'inline' ? editFormCatchTime : inpCatchTime),
-          timeReadOnly: inpCatchTime.querySelector('[data-part="trigger"]').disabled,
-          catchForm: JSON.parse(JSON.stringify(catchForm)),
-          catchFormSnapshot: catchFormSnapshot ? JSON.parse(JSON.stringify(catchFormSnapshot)) : null,
-          manualMetadata: manualCatchPhotoMetadata ? JSON.parse(JSON.stringify(manualCatchPhotoMetadata)) : null,
-          editMode, editingId, manualCatchMode,
-          editCatchState: getEditCatchState(),
-          returnToTripEdit: !!window._returnToTripEditAfterCatch,
-          file: input?.files?.[0] || fallbackFile || null
-        };
-        queueCatchRecoveryOperation(() => catchRecoveryStoreOperation('readwrite', store => store.put(snapshot)));
-      } catch (err) {
-        console.error('[CatchRecovery] snapshot failed:', err);
-        showError('釣果入力を端末に保存できません: ' + (err?.message || err));
-      }
     }
 
     function discardCatchFormRecovery() {
@@ -20417,21 +21053,13 @@
     }
 
     for (const container of [catchModal, photoUploadModal, document.getElementById('editCatchFormSection')]) {
-      for (const eventName of ['input', 'change']) {
-        container.addEventListener(eventName, event => {
-          if (event.target === inpPhoto) restoredCatchPhoto = null;
-          if (event.target === editFormCatchPhoto) restoredEditCatchPhoto = null;
-          if (event.target === manualPhotoInput) restoredManualPhoto = null;
-          saveCatchFormRecovery();
-        });
-      }
+      container.addEventListener('change', event => {
+        if (event.target === inpPhoto) restoredCatchPhoto = null;
+        if (event.target === editFormCatchPhoto) restoredEditCatchPhoto = null;
+        if (event.target === manualPhotoInput) restoredManualPhoto = null;
+      });
     }
 
-    document.addEventListener('DOMContentLoaded', async () => {
-      if (!ENABLE_STARTUP_RECOVERY) return;
-      await draftInitPromise;
-      await offerCatchFormRecovery();
-    });
   </script>
 
   <!-- ★追加：エラー・通知表示エリア -->

@@ -4,10 +4,10 @@
  */
 
 const CACHE_VERSION = `fishlog-${Date.now()}`;
-const APP_SHELL_URL = './index_v5.html?v=5.0.6';
+const APP_SHELL_URL = './index_v5.html?v=5.0.5';
 const ASSETS_TO_CACHE = [
   APP_SHELL_URL,
-  './manifest_v5.json?v=5.0.6',
+  './manifest_v5.json?v=5.0.5',
   './assets/icons.css?v=1',
   './assets/catch.svg',
   './assets/dark-mode.svg',
