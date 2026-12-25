@@ -48,16 +48,16 @@
     })();
   </script>
   <meta name="description" content="釣行の記録、釣果の管理、潮汐情報の自動取得ができるPWAアプリケーション" />
-  <link rel="manifest" href="./manifest_v5.json?v=5.0.5">
+  <link rel="manifest" href="./manifest_v5.json?v=5.0.6">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" type="image/png" href="./icon-192.png" sizes="192x192">
   <link rel="icon" type="image/png" href="./icon-512.png" sizes="512x512">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Fishing Log">
-  <!-- ★Version: 5.0.5 - 保存・復元と端末内データ管理の改善 -->
-  <!-- ★Updates: 保存の照合、復元・未送信データと容量警告を改善 -->
-  <title>Fishing Log V5.0.5（PWAフロント / コンパクトUI）</title>
+  <!-- ★Version: 5.0.6 - 一覧と画像表示の改善 -->
+  <!-- ★Updates: 一覧・画像キャッシュ、詳細表示、画面デザインを改善 -->
+  <title>Fishing Log V5.0.6（PWAフロント / コンパクトUI）</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="./assets/icons.css?v=1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -434,6 +434,23 @@
       box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.2);
     }
 
+    [data-role="trip-events-list"] .timeline-catch-name {
+      font-size: calc(14px + 2pt);
+      font-weight: 600;
+      line-height: 1.2;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    [data-role="trip-events-list"] .timeline-catch-tide {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px 6px;
+      font-size: 12px;
+      line-height: 1.2;
+      color: var(--lf-sub);
+    }
+
     .timeline-nav {
       font-size: 16px;
       color: #64748b;
@@ -469,7 +486,18 @@
       --lf-shadow: 0 8px 22px rgba(26, 44, 78, 0.08);
     }
 
+    html {
+      height: 100%;
+      overflow: hidden;
+    }
+
     body {
+      height: 100vh;
+      height: 100dvh;
+      min-height: 0 !important;
+      overflow: hidden !important;
+      display: flex;
+      flex-direction: column;
       color: var(--lf-text) !important;
       font-family: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
       font-weight: 600;
@@ -481,8 +509,8 @@
     }
 
     body > header {
-      position: sticky;
-      top: 0;
+      position: relative;
+      flex: none;
       z-index: 10;
       box-sizing: border-box;
       width: 100%;
@@ -492,6 +520,46 @@
       box-shadow: 0 1px 0 rgba(167, 182, 202, 0.45);
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
+    }
+
+    #mainContent {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    #mainContent.list-view {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding-bottom: 0.5rem;
+    }
+
+    :is(#tripsView, #catchesView):not(.hidden) {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      flex-direction: column;
+    }
+
+    :is(#tripsView, #catchesView) > .list-heading {
+      flex: none;
+    }
+
+    :is(#tripsListScroll, #catchesListScroll) {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    #footerNavMenu {
+      position: relative;
+      flex: none;
     }
 
     #navSettings {
@@ -625,8 +693,8 @@
     }
 
     #catchesView > #catchAddWrap,
-    #tripsView > #tripList,
-    #catchesView > #remoteCatchList {
+    #tripList,
+    #remoteCatchList {
       background: var(--lf-bg) !important;
     }
 
@@ -815,11 +883,49 @@
     #topicModal > div,
     #tripsFilterModal > div,
     #filterModal > div,
-    #mapModal > div {
+    #lurePickerModal > div,
+    #lureMasterEditModal > div,
+    #unsentTripsModal > div,
+    #gpsMsgBox > div,
+    #remoteCatchDetailPanel,
+    #tripDetailPanel,
+    #mapModal,
+    dialog.date-time-dialog {
       background: #ffffff !important;
       border-color: var(--lf-line) !important;
       color: var(--lf-text) !important;
       box-shadow: var(--lf-shadow);
+    }
+
+    :is(#tripEditModal, #catchModal, #photoUploadModal, #locationSelectionModal,
+      #uploadReviewModal, #tripModal, #timelineDetailModal, #topicModal, #tripsFilterModal,
+      #filterModal, #lurePickerModal, #lureMasterEditModal, #unsentTripsModal) > div > div:first-child > :is(h2, h3),
+    :is(#remoteCatchDetailPanel, #tripDetailPanel, #mapModal) > div:first-child > :is(h2, h3),
+    dialog.date-time-dialog > h3,
+    #gpsMsgBoxTitle,
+    #actionButtonsPanel > div:first-child > div:first-child {
+      font-size: 1.125rem;
+      line-height: 1.5rem;
+      font-weight: 700;
+      color: var(--lf-text);
+    }
+
+    :is(#tripEditModal, #catchModal, #photoUploadModal, #locationSelectionModal,
+      #uploadReviewModal, #tripModal, #topicModal, #tripsFilterModal, #filterModal,
+      #lurePickerModal, #lureMasterEditModal, #mapModal, dialog.date-time-dialog)
+      :is(label:not(.flex), label:not(.flex) > span:first-child, .block > span:first-child) {
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+      font-weight: 600;
+      color: var(--lf-sub) !important;
+    }
+
+    :is(#tripEditModal, #catchModal, #photoUploadModal, #locationSelectionModal,
+      #uploadReviewModal, #tripModal, #timelineDetailModal, #topicModal, #tripsFilterModal,
+      #filterModal, #lurePickerModal, #lureMasterEditModal, #unsentTripsModal, #mapModal,
+      dialog.date-time-dialog) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
+      border-radius: 0.75rem;
+      font-size: 1rem;
     }
 
     button {
@@ -1013,7 +1119,8 @@
 
     :root[data-theme="dark"] :is(#remoteCatchDetailPanel, #tripDetailPanel, #tripsFilterModal > div, #filterModal > div,
       #tripEditModal > div, #catchModal > div, #photoUploadModal > div, #locationSelectionModal > div,
-      #uploadReviewModal > div, #tripModal > div, #timelineDetailModal > div, #topicModal > div, #mapModal > div,
+      #uploadReviewModal > div, #tripModal > div, #timelineDetailModal > div, #topicModal > div, #mapModal,
+      #lurePickerModal > div, #lureMasterEditModal > div, #unsentTripsModal > div, #gpsMsgBox > div, dialog.date-time-dialog,
       #tripWeatherBoxTop, #tripWaterBoxTop) {
       background: #30353a !important;
       border-color: var(--lf-line) !important;
@@ -1193,7 +1300,7 @@
         </div>
         <h1 class="absolute left-1/2 -translate-x-1/2 text-center text-[25px] font-bold whitespace-nowrap pointer-events-none">Fishing Log</h1>
         <div class="shrink-0 text-xs text-slate-500 font-semibold">
-          <span id="versionInfo">V5.0.5</span>
+          <span id="versionInfo">V5.0.6</span>
         </div>
       </div>
     </div>
@@ -1513,7 +1620,7 @@
 
     <!-- 釣行の確認（Trips / GViz） -->
     <section id="tripsView" class="hidden">
-      <div class="rounded-2xl bg-slate-900 border border-slate-800 px-3 py-1 mb-3">
+      <div class="list-heading rounded-2xl bg-slate-900 border border-slate-800 px-3 py-1 mb-3">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2 min-w-0">
             <h2 class="text-base font-semibold">釣行</h2>
@@ -1532,9 +1639,11 @@
       </div>
 
       <!-- 一覧 -->
-      <div class="grid grid-cols-1 gap-3" id="tripList"></div>
-      <div class="mt-2 text-center">
-        <button id="btnLoadMoreTrips" class="hidden text-sm text-sky-400 hover:text-sky-300">さらに読み込む</button>
+      <div id="tripsListScroll">
+        <div class="grid grid-cols-1 gap-3" id="tripList"></div>
+        <div class="mt-2 text-center">
+          <button id="btnLoadMoreTrips" class="hidden text-sm text-sky-400 hover:text-sky-300">さらに読み込む</button>
+        </div>
       </div>
 
       <!-- 詳細モーダル -->
@@ -1625,7 +1734,7 @@
 
     <!-- 釣果（GViz） -->
     <section id="catchesView" class="hidden">
-      <div class="rounded-2xl bg-slate-900 border border-slate-800 px-3 py-1 mb-3">
+      <div class="list-heading rounded-2xl bg-slate-900 border border-slate-800 px-3 py-1 mb-3">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2 min-w-0">
             <h2 class="text-base font-semibold">釣果</h2>
@@ -1644,9 +1753,11 @@
       </div>
 
       <!-- 一覧 -->
-      <div class="grid grid-cols-1 gap-3" id="remoteCatchList"></div>
-      <div class="mt-2 text-center">
-        <button id="btnLoadMoreCatches" class="hidden text-sm text-sky-400 hover:text-sky-300">さらに読み込む</button>
+      <div id="catchesListScroll">
+        <div class="grid grid-cols-1 gap-3" id="remoteCatchList"></div>
+        <div class="mt-2 text-center">
+          <button id="btnLoadMoreCatches" class="hidden text-sm text-sky-400 hover:text-sky-300">さらに読み込む</button>
+        </div>
       </div>
 
         <!-- 詳細モーダル -->
@@ -2838,6 +2949,7 @@
       }
 
       if (mainContent) {
+        mainContent.classList.toggle('list-view', name === 'trips' || name === 'catches');
         if (name === 'home') {
           mainContent.style.paddingTop = '0';
           mainContent.style.paddingBottom = '0';
@@ -2961,7 +3073,7 @@
 
     function createDateTimePicker(){
       const dialog = document.createElement('dialog');
-      dialog.className = 'w-[calc(100%-2rem)] max-w-sm max-h-[90vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-700 p-4 text-slate-100 backdrop:bg-black/70';
+      dialog.className = 'date-time-dialog w-[calc(100%-2rem)] max-w-sm max-h-[90vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-700 p-4 text-slate-100 backdrop:bg-black/70';
       dialog.setAttribute('aria-labelledby', 'dateTimePickerTitle');
       dialog.innerHTML = `
         <h3 id="dateTimePickerTitle" class="font-semibold text-lg"></h3>
@@ -4355,6 +4467,10 @@
     let catchesCache = null; // Catches シートのキャッシュ
     const ENABLE_LEGACY_RAW_JSON_FALLBACK = true;
     const tripRawMemoryCache = new Map();
+    const confirmedTripRawCache = new Set();
+    let listCacheGeneration = 0;
+    let listRefreshPromise = null;
+    let listRefreshIntent = null;
     
     const remoteCatchList = document.getElementById('remoteCatchList');
     const btnAddCatchInCatches = document.getElementById('btnAddCatchInCatches');
@@ -4415,6 +4531,7 @@
       return [cols, ...rows];
     }
     async function loadSheetViaGAS(sheetName, sheetId = null, options = {}) {
+      const generation = listCacheGeneration;
       try {
         // ★追加：API呼び出し時に最新のトークンを動的に読み込む
         const latestToken = await configStorage.getItem('WORKERS_AUTH_TOKEN');
@@ -4446,6 +4563,9 @@
         
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
+        if (generation !== listCacheGeneration && (sheetName === SHEET_NAME || sheetName === TRIPS_SHEET_NAME)) {
+          throw new Error('一覧が更新されたため再読み込みが必要です');
+        }
         if (!json.ok) throw new Error(json.error || 'Unknown error');
         if (!Array.isArray(json.data)) throw new Error('シートの応答形式が不正です');
         if (options.limit) {
@@ -4522,13 +4642,16 @@
       }
 
       const cacheKey = String(tripId);
-      if (tripRawMemoryCache.has(cacheKey)) {
+      if (tripRawMemoryCache.has(cacheKey) && (!options.strict || confirmedTripRawCache.has(cacheKey))) {
         return tripRawMemoryCache.get(cacheKey);
       }
 
+      const generation = listCacheGeneration;
       let raw = null;
+      let externalConfirmed = false;
       try {
         raw = await loadTripRawFromExternal(tripId);
+        externalConfirmed = true;
       } catch (e) {
         if (options.strict) throw e;
         console.warn('[TripRaw] external load failed, fallback to sheet raw_json:', e?.message || e);
@@ -4538,7 +4661,12 @@
         raw = parseTripRawJsonCell(rawJsonCell);
       }
 
-      if (raw) tripRawMemoryCache.set(cacheKey, raw);
+      if (generation !== listCacheGeneration) throw new Error('釣行詳細が更新されたため再読み込みが必要です');
+      if (raw) {
+        tripRawMemoryCache.set(cacheKey, raw);
+        if (externalConfirmed) confirmedTripRawCache.add(cacheKey);
+        else confirmedTripRawCache.delete(cacheKey);
+      }
       return raw || null;
     }
 
@@ -4697,7 +4825,14 @@
       }
     }
 
-    function autoLoadCatches(){ if (!hasLoadedOnce && btnLoadSheet) btnLoadSheet.click(); }
+    function autoLoadCatches(){
+      if (listRefreshPromise) {
+        const resume = () => { if (!catchesView.classList.contains('hidden')) autoLoadCatches(); };
+        listRefreshPromise.then(resume, error => console.warn('[Catches] List refresh failed:', error));
+        return;
+      }
+      if (!hasLoadedOnce) loadCatches();
+    }
 
     function parseGVizDate(str){
       if (typeof str !== 'string') return null;
@@ -4754,9 +4889,10 @@
       return text.replace(/[&<>"']/g, m => map[m]);
     }
 
-    document.getElementById('btnLoadSheet').onclick = async () => {
+    async function loadCatches(options = {}) {
+      if (catchesLoading) return;
+      const generation = listCacheGeneration;
       try {
-        if (catchesLoading) return;
         catchesLoading = true;
         const id = SHEET_ID.trim(), sheet = SHEET_NAME.trim();
         sheetStatus.textContent = '読込中...';
@@ -4770,7 +4906,8 @@
         catchesPagingMode = true;
         currentCatchListItems = [];
 
-        const result = await loadSheetViaGAS(sheet, id, { limit: CATCHES_PAGE_SIZE, offset: catchesServerOffset, order: 'desc' });
+        const limit = Math.max(CATCHES_PAGE_SIZE, Number(options.count) || 0);
+        const result = await loadSheetViaGAS(sheet, id, { limit, offset: catchesServerOffset, order: 'desc' });
         const rows = result?.data || [];
         if (!rows || rows.length < 2){
           sheetStatus.textContent='データが見つかりません（ヘッダ+1行以上が必要）';
@@ -4790,8 +4927,9 @@
 
         if (isCatchFilterActive()) {
           await ensureAllCatchesLoadedForFilter();
-          catchesFilteredDisplayLimit = CATCHES_PAGE_SIZE;
+          catchesFilteredDisplayLimit = Number(options.count) || CATCHES_PAGE_SIZE;
         }
+        if (generation !== listCacheGeneration) throw new Error('一覧が更新されたため再読み込みが必要です');
         const filtered = filterAndSortCatches(currentCatchListItems);
         const visible = isCatchFilterActive() ? filtered.slice(0, catchesFilteredDisplayLimit) : filtered;
         renderRemoteList(visible);
@@ -4803,10 +4941,20 @@
         console.error('[btnLoadSheet] Error:', e);
         console.error('[btnLoadSheet] Stack:', e.stack);
         sheetStatus.textContent = `読込失敗: ${e.message||e}`;
-        hasLoadedOnce = true;
+        remoteCatchList.replaceChildren();
+        lastRows = null;
+        allCatchItems = [];
+        currentCatchListItems = [];
+        hasLoadedOnce = !options.throwOnError;
+        if (options.throwOnError) throw e;
       } finally {
         catchesLoading = false;
       }
+    }
+    document.getElementById('btnLoadSheet').onclick = () => {
+      refreshListsAfterChange({ forceCatches: true, clearImages: true }).catch(error => {
+        showError('一覧を更新できませんでした: ' + (error?.message || error));
+      });
     };
     btnClearSheet && (btnClearSheet.onclick = ()=>{ remoteCatchList.innerHTML=''; closeCatchDetailModal(); sheetStatus.textContent=''; lastRows=null; lastHeaders=[]; hasLoadedOnce=false; tripsById={}; allCatchItems=[]; currentCatchListItems=[]; catchesFilteredDisplayLimit=CATCHES_PAGE_SIZE; catchesServerOffset=0; catchesHasMore=false; catchesTotalCount=0; catchesPagingMode=true; catchesLoading=false; if (btnLoadMoreCatches) { btnLoadMoreCatches.classList.add('hidden'); btnLoadMoreCatches.textContent='さらに読み込む'; btnLoadMoreCatches.disabled=false; btnLoadMoreCatches.classList.remove('opacity-50','cursor-not-allowed'); } });
     btnCloseDetail && (btnCloseDetail.onclick = ()=> closeCatchDetailModal());
@@ -5102,8 +5250,10 @@
       // 固定列名 tripId と timestamp を自動検出して紐付け（UIに追加しない）
       const headers = rows[0].map(h=>String(h||'').trim());
       const tripIdx = headers.findIndex(h => h === 'tripId');
+      const catchIdx = headers.findIndex(h => h === 'catchId');
       const timestampIdx = headers.findIndex(h => h === 'timestamp');
       const methodIdx = headers.findIndex(h => h === 'method');
+      const photoIdIdx = headers.findIndex(h => h === 'photo_file_id');
       const photoThumbIdx = headers.findIndex(h => h === 'photo_thumb_url');
       const photoViewIdx = headers.findIndex(h => h === 'photo_view_url');
       const wtCIdx = headers.findIndex(h => h === 'water_temp_c');
@@ -5119,13 +5269,15 @@
         const tripMoon = tripsById && tripId ? (tripsById[String(tripId)] || null) : null;
         const fallbackThumb = photoThumbIdx >= 0 ? (r[photoThumbIdx] ?? '') : '';
         const fallbackView = photoViewIdx >= 0 ? (r[photoViewIdx] ?? '') : '';
-        const photoValue = String(fallbackThumb || fallbackView || '').trim();
+        const photoValue = catchPhotoSource(photoIdIdx >= 0 ? r[photoIdIdx] : '', fallbackThumb, fallbackView);
 
         out.push({
         tripId,
+        catchId: catchIdx >= 0 ? (r[catchIdx] ?? '') : '',
         timestamp,  // ★追加：timestamp プロパティを含める
         // 既存マッピング
-        photo:photoValue, date:get(r,mapDate), time:get(r,mapTime), species:get(r,mapSpecies), size:get(r,mapSize),
+        photo:photoValue, photoFallback:String(fallbackThumb || fallbackView || '').trim(),
+        date:get(r,mapDate), time:get(r,mapTime), species:get(r,mapSpecies), size:get(r,mapSize),
         place:get(r,mapPlace), lat:get(r,mapLat), lng:get(r,mapLng), tideName:get(r,mapTideName), tideLevel:get(r,mapTideLevel),
         tideTrend:get(r,mapTideTrend), tide_high_times:get(r,mapHighTide), tide_low_times:get(r,mapLowTide), notes:get(r,mapNotes),
         weight:'', method:(methodIdx >= 0 ? (r[methodIdx] ?? '') : ''),
@@ -5163,11 +5315,10 @@
       }
     }
 
-    const DRIVE_THUMB_SZ = 'w1200';
-
-    function buildDriveViewUrl(id, resourceKey) {
-      let url = `https://drive.google.com/thumbnail?id=${id}&sz=${DRIVE_THUMB_SZ}`;
-      if (resourceKey) url += `&resourcekey=${resourceKey}`;
+    function buildDriveViewUrl(id, resourceKey, type = 'thumbnail') {
+      const size = type === 'detail' ? 'w1200' : 'w320';
+      let url = `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=${size}`;
+      if (resourceKey) url += `&resourcekey=${encodeURIComponent(resourceKey)}`;
       return url;
     }
 
@@ -5182,7 +5333,12 @@
       s = s.replace(/&amp;/gi, '&');
       const urlInText = s.match(/https?:\/\/[^\s")]+/i);
       if (urlInText) s = urlInText[0];
-      if (/^https?:\/\/(?:lh\d+\.googleusercontent\.com|drive\.google\.com\/thumbnail)/i.test(s)) return s;
+      if (/^https?:\/\/lh\d+\.googleusercontent\.com/i.test(s)) return s;
+      if (/^https?:\/\/drive\.google\.com\/thumbnail/i.test(s)) {
+        const thumbnail = new URL(s);
+        thumbnail.searchParams.set('sz', type === 'detail' ? 'w1200' : 'w320');
+        return thumbnail.toString();
+      }
 
       let id = null, resourceKey = null;
       // URL APIで取れる場合は最優先でid/resourcekeyを抽出
@@ -5207,10 +5363,28 @@
       const mKey = s.match(/[?&]resourcekey=([^&]+)/i);
       if (!resourceKey && mKey) resourceKey = mKey[1];
       if (!id && /^[A-Za-z0-9_-]{10,}$/.test(s) && s.indexOf('http') !== 0) id = s;
-      if (id) return buildDriveViewUrl(id, resourceKey);
+      if (id) return buildDriveViewUrl(id, resourceKey, type);
 
       if (s.startsWith('http') || s.startsWith('data:')) return s;
       return type === 'detail' ? NO_PHOTO_DETAIL : NO_PHOTO_THUMB;
+    }
+
+    function catchPhotoSource(fileId, thumbnail, view) {
+      const id = String(fileId || '').trim();
+      if (/^[A-Za-z0-9_-]{10,}$/.test(id)) {
+        let matchingUrl = '';
+        for (const candidate of [thumbnail, view]) {
+          if (!/^https?:\/\/drive\.google\.com\//i.test(String(candidate || ''))) continue;
+          const normalized = resolvePhotoUrl(candidate);
+          const url = new URL(normalized, window.location.href);
+          if (url.hostname === 'drive.google.com' && url.searchParams.get('id') === id) {
+            if (url.searchParams.has('resourcekey')) return normalized;
+            matchingUrl = normalized;
+          }
+        }
+        return matchingUrl || id;
+      }
+      return String(thumbnail || view || '').trim();
     }
 
     // バッジ（一覧と同じトーン）
@@ -5248,130 +5422,165 @@
       img.src = target;
     }
 
-    let thumbDiagRequestSeq = 0;
+    const IMAGE_CACHE_MAX_BYTES = 70 * 1000 * 1000;
+    const IMAGE_CACHE_MAX_ITEMS = 50;
+    const sessionImageCache = new Map();
+    const sessionImageLoads = new Map();
+    let sessionImageBytes = 0;
+    let sessionImageGeneration = 0;
 
-    // ★追加：サムネイル読み込み診断ログ
-    function setImageSrcWithDiagnostics(img, nextUrl, context = {}, options = {}) {
-      if (!img) return;
-      const target = String(nextUrl || '').trim();
-      const current = String(img.getAttribute('src') || '').trim();
-      const maxRetries = Number.isFinite(options.maxRetries) ? Math.max(0, Number(options.maxRetries)) : 2;
-      const placeholderUrl = options.placeholderUrl || NO_PHOTO_THUMB;
-      const requestId = `thumb-${++thumbDiagRequestSeq}`;
-
-      if (typeof img.__thumbDiagCleanup === 'function') {
-        img.__thumbDiagCleanup();
-      }
-      img.dataset.thumbDiagRequestId = requestId;
-
-      const isStaleRequest = () => img.dataset.thumbDiagRequestId !== requestId;
-
-      const logResourceTiming = (label, effectiveUrl) => {
-        if (isStaleRequest()) return;
-        try {
-          const key = String(effectiveUrl || target || '').trim();
-          if (!key || !window.performance || typeof performance.getEntriesByName !== 'function') {
-            return;
-          }
-          setTimeout(() => {
-            const entries = performance.getEntriesByName(key);
-            const last = entries && entries.length ? entries[entries.length - 1] : null;
-            if (!last) {
-              console.log('[ThumbDiag] timing not found', { ...context, label, url: key });
-              return;
-            }
-            console.log('[ThumbDiag] timing', {
-              ...context,
-              label,
-              name: last.name,
-              initiatorType: last.initiatorType,
-              duration: last.duration,
-              transferSize: last.transferSize,
-              encodedBodySize: last.encodedBodySize,
-              decodedBodySize: last.decodedBodySize,
-              redirectStart: last.redirectStart,
-              redirectEnd: last.redirectEnd,
-              responseStart: last.responseStart,
-              responseEnd: last.responseEnd
-            });
-          }, 0);
-        } catch (e) {
-          console.warn('[ThumbDiag] timing read failed', { ...context, error: e?.message || e });
-        }
-      };
-
-      if (!target) {
-        console.warn('[ThumbDiag] empty url -> fallback no_photo', context);
-        setImageSrcIfChanged(img, placeholderUrl);
-        return;
-      }
-      if (current === target) {
-        console.log('[ThumbDiag] skip same url', { ...context, url: target });
-        return;
-      }
-
-      let attempt = 0;
-      const run = () => {
-        if (isStaleRequest()) return;
-        const attemptUrl = attempt === 0 ? target : addImageRetryQuery(target, attempt);
-        const attemptContext = { ...context, attempt: attempt + 1, maxAttempts: maxRetries + 1, url: attemptUrl };
-
-        const onLoad = () => {
-          if (isStaleRequest()) return;
-          delete img.dataset.imageLoadError;
-          console.log('[ThumbDiag] load success', {
-            ...attemptContext,
-            currentSrc: img.currentSrc || img.src || '',
-            naturalWidth: img.naturalWidth || 0,
-            naturalHeight: img.naturalHeight || 0
-          });
-          logResourceTiming('load', img.currentSrc || img.src || attemptUrl);
-        };
-
-        const onError = () => {
-          if (isStaleRequest()) return;
-          logResourceTiming('error', img.currentSrc || img.src || attemptUrl);
-          if (!isNoPhotoUrl(target) && attempt < maxRetries) {
-            console.warn('[ThumbDiag] load error retry', attemptContext);
-            attempt++;
-            run();
-            return;
-          }
-
-          img.dataset.imageLoadError = '1';
-          console.error('[ThumbDiag] load error final', {
-            ...attemptContext,
-            currentSrc: img.currentSrc || img.src || ''
-          });
-
-          if (isNoPhotoUrl(target)) {
-            return;
-          }
-
-          // 画像ロード失敗後も処理継続（UIは no_photo を表示）
-          setImageSrcIfChanged(img, placeholderUrl);
-        };
-
-        if (typeof img.__thumbDiagCleanup === 'function') {
-          img.__thumbDiagCleanup();
-        }
-
-        img.addEventListener('load', onLoad, { once: true });
-        img.addEventListener('error', onError, { once: true });
-        img.__thumbDiagCleanup = () => {
-          img.removeEventListener('load', onLoad);
-          img.removeEventListener('error', onError);
-          img.__thumbDiagCleanup = null;
-        };
-
-        console.log('[ThumbDiag] set src', attemptContext);
-        setImageSrcIfChanged(img, attemptUrl);
-      };
-
-      run();
+    function removeSessionImage(key) {
+      const entry = sessionImageCache.get(key);
+      if (!entry) return;
+      sessionImageCache.delete(key);
+      sessionImageBytes -= entry.size;
+      URL.revokeObjectURL(entry.objectUrl);
     }
 
-    // ★追加：詳細表示時の画像ロードを同時4件までに制限
+    function invalidateTripImages(tripId) {
+      sessionImageGeneration++;
+      for (const [key, entry] of sessionImageCache) {
+        if (entry.tripIds.has(String(tripId))) removeSessionImage(key);
+      }
+    }
+
+    function clearSessionImages() {
+      sessionImageGeneration++;
+      for (const key of sessionImageCache.keys()) removeSessionImage(key);
+    }
+
+    async function getSessionImageUrl(target, tripId) {
+      if (!target || target.startsWith('data:') || isNoPhotoUrl(target)) return target;
+      const source = new URL(target, window.location.href);
+      if (source.origin === window.location.origin) return target;
+      const id = String(tripId || '');
+      const existing = sessionImageCache.get(target);
+      if (existing) {
+        if (id) existing.tripIds.add(id);
+        sessionImageCache.delete(target);
+        sessionImageCache.set(target, existing);
+        return existing.objectUrl;
+      }
+      const generation = sessionImageGeneration;
+      let pending = sessionImageLoads.get(target);
+      if (!pending || pending.generation !== generation) {
+        const promise = (async () => {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 15000);
+          try {
+            let response;
+            if (source.hostname === 'drive.google.com' && source.pathname === '/thumbnail' && id) {
+              await Promise.race([
+                configInitPromise,
+                new Promise((resolve, reject) => controller.signal.addEventListener('abort',
+                  () => reject(new DOMException('画像取得がタイムアウトしました', 'AbortError')), { once: true }))
+              ]);
+              const worker = String(CONFIG.API.FISHING_TRIP_API_WORKER || '').replace(/\/$/, '');
+              if (!worker) throw new Error('画像取得先のWorkerが設定されていません');
+              response = await fetch(worker + '/api/catchImage', {
+                method: 'POST',
+                signal: controller.signal,
+                headers: { 'Content-Type': 'application/json', 'X-Auth-Token': CONFIG.API.WORKERS_AUTH_TOKEN || '' },
+                body: JSON.stringify({ tripId: id, fileId: source.searchParams.get('id'),
+                  resourceKey: source.searchParams.get('resourcekey') || '',
+                  size: source.searchParams.get('sz') === 'w1200' ? 'w1200' : 'w320' })
+              });
+            } else {
+              response = await fetch(target, { mode: 'cors', cache: 'no-store', signal: controller.signal });
+            }
+            if (!response.ok) throw new Error('画像取得失敗: HTTP ' + response.status);
+            const blob = await response.blob();
+            if (!blob.type.startsWith('image/') || !blob.size) throw new Error('画像データを確認できません');
+            if (blob.size > IMAGE_CACHE_MAX_BYTES) throw new Error('画像がメモリ上限を超えています');
+            if (generation !== sessionImageGeneration) throw new Error('画像の更新中に取得結果が古くなりました');
+            while (sessionImageCache.size >= IMAGE_CACHE_MAX_ITEMS || sessionImageBytes + blob.size > IMAGE_CACHE_MAX_BYTES) {
+              removeSessionImage(sessionImageCache.keys().next().value);
+            }
+            const entry = { objectUrl: URL.createObjectURL(blob), size: blob.size, tripIds: new Set(id ? [id] : []) };
+            sessionImageCache.set(target, entry);
+            sessionImageBytes += blob.size;
+            return entry.objectUrl;
+          } finally {
+            clearTimeout(timeout);
+          }
+        })();
+        pending = { generation, promise };
+        sessionImageLoads.set(target, pending);
+      }
+      try {
+        const objectUrl = await pending.promise;
+        const entry = sessionImageCache.get(target);
+        if (entry && id) entry.tripIds.add(id);
+        return objectUrl;
+      } finally {
+        if (sessionImageLoads.get(target) === pending) sessionImageLoads.delete(target);
+      }
+    }
+
+    let thumbDiagRequestSeq = 0;
+
+    async function setImageSrcWithDiagnostics(img, nextUrl, context = {}, options = {}) {
+      if (!img) return false;
+      const target = String(nextUrl || '').trim() || options.placeholderUrl || NO_PHOTO_THUMB;
+      const maxRetries = Number.isFinite(options.maxRetries) ? Math.max(0, Number(options.maxRetries)) : 2;
+      const placeholderUrl = options.placeholderUrl || NO_PHOTO_THUMB;
+      const fallbackUrl = String(options.fallbackUrl || '').trim();
+      if (img.dataset.imageOriginalUrl === target && img.complete && img.naturalWidth > 0) return true;
+      if (typeof img.__thumbDiagCleanup === 'function') img.__thumbDiagCleanup();
+      const requestId = `thumb-${++thumbDiagRequestSeq}`;
+      img.dataset.thumbDiagRequestId = requestId;
+      img.dataset.imageOriginalUrl = target;
+      const isStaleRequest = () => img.dataset.thumbDiagRequestId !== requestId;
+
+      let firstUrl = target;
+      try {
+        firstUrl = await getSessionImageUrl(target, context.tripId);
+      } catch (error) {
+        console.warn('[ThumbDiag] shared image unavailable, using direct display:', error?.message || error);
+      }
+      const load = url => new Promise(resolve => {
+        if (isStaleRequest()) return resolve(false);
+        let timer;
+        const finish = loaded => {
+          clearTimeout(timer);
+          img.removeEventListener('load', onLoad);
+          img.removeEventListener('error', onError);
+          if (img.__thumbDiagCleanup === cleanup) img.__thumbDiagCleanup = null;
+          resolve(loaded);
+        };
+        const onLoad = () => finish(true);
+        const onError = () => finish(false);
+        const cleanup = () => finish(false);
+        img.__thumbDiagCleanup = cleanup;
+        img.addEventListener('load', onLoad, { once: true });
+        img.addEventListener('error', onError, { once: true });
+        timer = setTimeout(() => finish(false), 15000);
+        if (img.getAttribute('src') === url && img.complete) finish(img.naturalWidth > 0);
+        else setImageSrcIfChanged(img, url);
+      });
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        if (isStaleRequest()) return false;
+        const url = attempt === 0 ? firstUrl
+          : (attempt === maxRetries && fallbackUrl && fallbackUrl !== target
+            ? fallbackUrl : addImageRetryQuery(target, attempt));
+        if (await load(url)) {
+          if (!isStaleRequest()) delete img.dataset.imageLoadError;
+          return true;
+        }
+        if (isStaleRequest()) return false;
+        if (attempt === 0 && firstUrl !== target) removeSessionImage(target);
+        console.warn('[ThumbDiag] image load failed', { ...context, attempt: attempt + 1 });
+        if (isNoPhotoUrl(target)) break;
+      }
+      if (!isStaleRequest()) {
+        img.dataset.imageLoadError = '1';
+        console.error('[ThumbDiag] image load failed after retries', context);
+        setImageSrcIfChanged(img, placeholderUrl);
+      }
+      return false;
+    }
+
     function createImageLoadQueue(maxConcurrent = 4) {
       const limit = Math.max(1, Number(maxConcurrent) || 4);
       const queue = [];
@@ -5383,7 +5592,7 @@
           active++;
           Promise.resolve()
             .then(task)
-            .catch(() => {})
+            .catch(error => console.warn('[ThumbDiag] image queue failed:', error?.message || error))
             .finally(() => {
               active--;
               pump();
@@ -5396,7 +5605,7 @@
           const item = {
             fn: () => {
               console.log('[ThumbDiag] queue start', { ...context, url: String(nextUrl || '') });
-              setImageSrcWithDiagnostics(img, nextUrl, context, options);
+              return setImageSrcWithDiagnostics(img, nextUrl, context, options);
             },
             context,
             url: String(nextUrl || '')
@@ -5408,9 +5617,7 @@
             queued: queue.length + 1,
             limit
           });
-          queue.push(() => {
-            item.fn();
-          });
+          queue.push(() => item.fn());
           pump();
         }
       };
@@ -5419,18 +5626,32 @@
     // ★追加：リモート一覧複䔺用
     let remoteListItems = [];
 
-    function renderRemoteList(items){
+    function renderRemoteList(items, options = {}){
       // 一覧カードをタップでモーダル表示
-      remoteCatchList.innerHTML = '';
       closeCatchDetailModal();
-      const summaryImageQueue = createImageLoadQueue(3);
+      const summaryImageQueue = createImageLoadQueue(10);
+      const existingCards = new Map();
+      for (const card of remoteCatchList.children) {
+        if (!card.__catchCacheKey) continue;
+        if (!existingCards.has(card.__catchCacheKey)) existingCards.set(card.__catchCacheKey, []);
+        existingCards.get(card.__catchCacheKey).push(card);
+      }
+      const cards = [];
 
       // ★追加：renderCatchTideGraph 用に一時保存
       remoteListItems = items;
 
       items.forEach((it, idx)=>{
+        const cacheKey = JSON.stringify([idx, it]);
+        const oldCard = existingCards.get(cacheKey)?.shift();
+        if (oldCard && !options.refreshTripIds?.has(String(it.tripId))) {
+          cards.push(oldCard);
+          return;
+        }
         // ===== 外枠（カード） =====
         const wrap = document.createElement('div');
+        wrap.__catchCacheKey = cacheKey;
+        wrap.__catchItem = it;
         wrap.className = 'rounded-2xl bg-slate-900 border border-slate-800 mb-2 py-3 px-1.5 flex gap-3 items-start cursor-pointer';
 
         // ===== サマリ（一覧部） =====
@@ -5446,11 +5667,13 @@
           resolvePhotoUrl(it.photo) || '',
           {
             section: 'catches-list-summary',
+            tripId: it.tripId,
             itemIndex: idx,
             species: it.species || ''
           },
           {
             maxRetries: 2,
+            fallbackUrl: it.photoFallback ? resolvePhotoUrl(it.photoFallback) : '',
             placeholderUrl: NO_PHOTO_THUMB
           }
         );
@@ -5578,11 +5801,13 @@
               resolvePhotoUrlDetail(it.photo) || '',
               {
                 section: 'catches-detail-photo',
+                tripId: it.tripId,
                 itemIndex: idx,
                 species: it.species || ''
               },
               {
                 maxRetries: 2,
+                fallbackUrl: it.photoFallback ? resolvePhotoUrlDetail(it.photoFallback) : '',
                 placeholderUrl: NO_PHOTO_DETAIL
               }
             );
@@ -5592,8 +5817,14 @@
           }, 100);
         });
 
-        remoteCatchList.appendChild(wrap);
+        cards.push(wrap);
       });
+      cards.forEach((card, index) => {
+        if (remoteCatchList.children[index] !== card) {
+          remoteCatchList.insertBefore(card, remoteCatchList.children[index] || null);
+        }
+      });
+      while (remoteCatchList.children.length > cards.length) remoteCatchList.lastElementChild.remove();
     }
     btnLoadMoreCatches && (btnLoadMoreCatches.onclick = async () => {
       try {
@@ -6009,10 +6240,12 @@
           resolvePhotoUrlDetail(it.photo) || '',
           {
             section: 'catches-modal-photo',
+            tripId: it.tripId,
             species: it.species || ''
           },
           {
             maxRetries: 2,
+            fallbackUrl: it.photoFallback ? resolvePhotoUrlDetail(it.photoFallback) : '',
             placeholderUrl: NO_PHOTO_DETAIL
           }
         );
@@ -6041,7 +6274,7 @@
     // ===== PWA: Service Worker 登録 =====
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw_v5.js?v=5.0.5', {
+        navigator.serviceWorker.register('./sw_v5.js?v=5.0.6', {
           scope: './'
         })
           .then(registration => {
@@ -6560,8 +6793,19 @@
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'w-full text-left p-3 rounded-xl border border-slate-600';
-            const kind = payload.action === 'update' ? '編集' : '釣行';
-            button.textContent = `${kind} / ${payload.startedAt || '日時不明'} / 釣果 ${Array.isArray(payload.catches) ? payload.catches.length : 0}件 / ${payload.tripId || 'ID不明'}`;
+            const date = document.createElement('div');
+            date.className = 'font-semibold text-sm';
+            date.textContent = recoveryDate(payload.startedAt);
+            const details = document.createElement('div');
+            details.className = 'flex items-center justify-between gap-3 mt-1 text-sm text-slate-400';
+            const location = document.createElement('span');
+            location.className = 'min-w-0 break-words';
+            location.textContent = String(payload.selected_location_name || '').trim() || '不明';
+            const count = document.createElement('span');
+            count.className = 'shrink-0';
+            count.textContent = `釣果 ${Array.isArray(payload.catches) ? payload.catches.length : 0}件`;
+            details.append(location, count);
+            button.append(date, details);
             button.onclick = async () => {
               const modal = document.getElementById('unsentTripsModal');
               modal.inert = true;
@@ -11244,6 +11488,11 @@
     });
 
     function autoLoadTrips(){ 
+      if (listRefreshPromise) {
+        const resume = () => { if (!tripsView.classList.contains('hidden')) autoLoadTrips(); };
+        listRefreshPromise.then(resume, error => console.warn('[Trips] List refresh failed:', error));
+        return;
+      }
       if (!tripsCache) {
         // SHEET_ID が未設定の場合、初期化完了を待つ
         if (!SHEET_ID) {
@@ -11254,10 +11503,10 @@
       }
     }
 
-    // ★修正：読込ボタンのハンドラ - 毎回強制的にリロード（キャッシュをリセット）
-    document.getElementById('btnLoadTrips').onclick = async () => { 
-      tripsCache = null;  // キャッシュをリセット
-      await loadTrips();  // 強制再読み込み
+    document.getElementById('btnLoadTrips').onclick = () => {
+      refreshListsAfterChange({ forceTrips: true, clearImages: true }).catch(error => {
+        showError('一覧を更新できませんでした: ' + (error?.message || error));
+      });
     };
     
     // ★追加：釣行用フィルターモーダル制御
@@ -11570,9 +11819,10 @@
       tripStatus.textContent = '';
     };
 
-    async function loadTrips(){
+    async function loadTrips(options = {}){
+      if (tripsLoading) return;
+      const generation = listCacheGeneration;
       try{
-        if (tripsLoading) return;
         tripsLoading = true;
         tripStatus.textContent = '読込中...';
         tripListEl.innerHTML = '';
@@ -11583,10 +11833,11 @@
         tripsTotalCount = 0;
         currentTripsRows = [];
         currentTripsHeader = [];
-        catchesCache = null;
-        tripRawMemoryCache.clear();
-
-        const result = await loadSheetViaGAS(TRIPS_SHEET_NAME, SHEET_ID, { limit: TRIPS_PAGE_SIZE, offset: tripsServerOffset, order: 'desc' });
+        const limit = Math.max(TRIPS_PAGE_SIZE, Number(options.count) || 0);
+        const [result] = await Promise.all([
+          loadSheetViaGAS(TRIPS_SHEET_NAME, SHEET_ID, { limit, offset: tripsServerOffset, order: 'desc' }),
+          ensureCatchesCache()
+        ]);
         tripsCache = result?.data || [];
 
         if (!tripsCache || tripsCache.length < 2){
@@ -11604,9 +11855,10 @@
 
         if (isTripsFilterActive()) {
           await ensureAllTripsLoadedForFilter();
-          tripsFilteredDisplayLimit = TRIPS_PAGE_SIZE;
+          tripsFilteredDisplayLimit = Number(options.count) || TRIPS_PAGE_SIZE;
         }
 
+        if (generation !== listCacheGeneration) throw new Error('一覧が更新されたため再読み込みが必要です');
         const filtered = filterAndSortTrips(allTripsItems);
         const visible = isTripsFilterActive() ? filtered.slice(0, tripsFilteredDisplayLimit) : filtered;
         await renderTripsList([currentTripsHeader, ...visible]);
@@ -11618,6 +11870,8 @@
         console.error('[loadTrips] Stack:', e.stack);
         tripStatus.textContent = `読込失敗: ${e.message||e}`;
         if (btnLoadMoreTrips) btnLoadMoreTrips.classList.add('hidden');
+        tripsCache = null;
+        if (options.throwOnError) throw e;
       } finally {
         tripsLoading = false;
       }
@@ -11628,7 +11882,7 @@
       return i >= 0 ? i : -1;
     }
 
-    async function validateTripPage(rows, options = {}) {
+    async function validateTripPage(rows) {
       if (!Array.isArray(rows) || rows.length < 2) return;
       const headers = rows[0];
       const tripIdIndex = hIdx(headers, 'tripId');
@@ -11644,7 +11898,6 @@
       await Promise.all(rows.slice(1).map(async row => {
         const tripId = String(row[tripIdIndex] || '').trim();
         if (!tripId) throw new Error('釣行IDがありません');
-        if (options.refresh) tripRawMemoryCache.delete(tripId);
         const raw = await loadTripRawWithFallback(tripId, rawIndex >= 0 ? row[rawIndex] : null, { strict: true });
         if (!raw || typeof raw !== 'object' || (raw.tripId && String(raw.tripId) !== tripId)) {
           throw new Error('釣行詳細を取得できません: ' + tripId);
@@ -11658,15 +11911,22 @@
       }));
     }
 
-  async function renderTripsList(rows){
+  async function renderTripsList(rows, options = {}){
       if (!Array.isArray(rows) || rows.length < 2) {
         tripListEl.innerHTML = '';
         if (btnLoadMoreTrips) btnLoadMoreTrips.classList.add('hidden');
         return;
       }
 
-      await validateTripPage(rows, { refresh: true });
-      const tripListFragment = document.createDocumentFragment();
+      const generation = listCacheGeneration;
+      await validateTripPage(rows);
+      const existingCards = new Map();
+      for (const card of tripListEl.children) {
+        if (!card.__tripCacheKey) continue;
+        if (!existingCards.has(card.__tripCacheKey)) existingCards.set(card.__tripCacheKey, []);
+        existingCards.get(card.__tripCacheKey).push(card);
+      }
+      const cards = [];
 
       // --- helpers（この関数内だけ） ---
       const pad2 = n => String(n).padStart(2,'0');
@@ -11721,6 +11981,13 @@
         const r = rows[i];
 
         const thisTripId = col.tripId>=0 ? (r[col.tripId] || '') : '';
+        const cacheKey = JSON.stringify([String(thisTripId), r]);
+        const oldCards = existingCards.get(cacheKey);
+        const oldCard = oldCards?.shift();
+        if (oldCard && !options.refreshTripIds?.has(String(thisTripId))) {
+          cards.push(oldCard);
+          continue;
+        }
         // ★修正（v1.5.2b）：シートから読み込んだタイムスタンプを正規化
         const started = col.startedAt>=0 ? normalizeTimestampSeconds(r[col.startedAt] || '') : '';
         const ended   = col.endedAt>=0   ? normalizeTimestampSeconds(r[col.endedAt] || '')   : '';
@@ -11829,6 +12096,8 @@
 
         // === カード（タップでモーダル表示） ===
         const wrap = document.createElement('div');
+        wrap.__tripCacheKey = cacheKey;
+        wrap.__tripId = String(thisTripId);
         wrap.className = 'rounded-2xl bg-slate-900 border border-slate-800 mb-2 py-3 px-1.5 hover:bg-slate-800/60 cursor-pointer';
 
         // summary（一覧ヘッダ部）
@@ -11933,13 +12202,6 @@
           </div>
           ${weatherTimelineSectionHtml}
           ${topicTimelineSectionHtml}
-          <div class="rounded-2xl border border-slate-800 bg-slate-900 py-3 px-1.5 mb-3">
-            <div class="flex items-center justify-between mt-1 mb-2">
-              <div class="text-xs text-slate-400">この釣行の釣果</div>
-            </div>
-            <div class="text-sm text-slate-400" data-role="trip-catches-loading">読み込み中...</div>
-            <div class="grid md:grid-cols-2 gap-3 mt-2" data-role="trip-catches-list"></div>
-          </div>
           <div class="flex justify-end gap-2 mt-3">
             <button type="button" data-role="trip-delete" class="px-2 py-1.5 bg-red-600 hover:bg-red-700 rounded text-white text-xs font-medium inline-flex items-center justify-center icon-label-button" aria-label="削除"><span class="icon icon-delete icon-small" aria-hidden="true"></span><span>削除</span></button>
             <button type="button" data-role="trip-edit" class="px-2 py-1.5 bg-blue-600 hover:bg-blue-700 rounded text-white text-xs font-medium inline-flex items-center justify-center icon-label-button" aria-label="編集"><span class="icon icon-edit icon-small" aria-hidden="true"></span><span>編集</span></button>
@@ -12662,9 +12924,15 @@
                 }
 
                 const result = await response.json();
-                hideUploadingOverlay();
 
                 if (result.ok) {
+                  let cacheError = null;
+                  try {
+                    await removeDeletedTripFromSessionCaches(thisTripId, result.deleted);
+                  } catch (error) {
+                    cacheError = error;
+                  }
+                  hideUploadingOverlay();
                   showSuccess(
                     `✅ 釣行を削除しました\n` +
                     `削除: 釣行 ${result.deleted?.trips || 0} / 釣果 ${result.deleted?.catches || 0}`
@@ -12675,11 +12943,12 @@
                     deleted: result.deleted
                   });
 
-                  // 詳細を閉じて、リストを再読込
                   closeTripDetailModal();
-                  tripsCache = null;
-                  autoLoadTrips();
+                  if (cacheError) {
+                    showError('削除は完了しましたが、一覧を更新できませんでした。再読み込みしてください: ' + (cacheError?.message || cacheError));
+                  }
                 } else {
+                  hideUploadingOverlay();
                   showError(`削除に失敗しました: ${result.error || '不明なエラー'}`);
                   LOG.app('[TripCard] delete API error', result);
                 }
@@ -12696,7 +12965,12 @@
         // タップ時にモーダルを開き、Catches シートから tripId で該当釣果を読み込み
         wrap.addEventListener('click', async () => {
           openTripDetailModal(detail);
-          const detailImageQueue = createImageLoadQueue(4);
+          const eventsListEl = detail.querySelector('[data-role="trip-events-list"]');
+          if (!eventsListEl || eventsListEl.dataset.loaded === '1' || eventsListEl.dataset.loading === '1') return;
+          const catchesRequestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+          eventsListEl.dataset.requestId = catchesRequestId;
+          eventsListEl.dataset.loading = '1';
+          const detailImageQueue = createImageLoadQueue(10);
 
           // ★追加：潮汐グラフを描画（釣果読み込みの前）
           try {
@@ -12738,8 +13012,7 @@
                     const endedAt = colMap.endedAt >= 0 ? tripRow[colMap.endedAt] : null;
 
                     // 釣果データを取得
-                    const rowsCResult = await loadSheetViaGAS('Catches', SHEET_ID);
-                    const rowsC = rowsCResult?.data || [];
+                    const rowsC = await ensureCatchesCache();
                     const hs = rowsC[0].map(h=>String(h||'').trim());
                     const cTrip = hs.indexOf('tripId');
                     const cTime = hs.indexOf('timestamp');
@@ -12769,11 +13042,8 @@
             console.warn('[TripCard] Error rendering tide chart:', err);
           }
 
-          const listEl = detail.querySelector('[data-role="trip-catches-list"]');
-          const loadingEl = detail.querySelector('[data-role="trip-catches-loading"]');
           const eventsLoadingEl = detail.querySelector('[data-role="trip-events-loading"]');
           const eventsScrollEl = detail.querySelector('[data-role="trip-events-scroll"]');
-          const eventsListEl = detail.querySelector('[data-role="trip-events-list"]');
 
           const renderTripEventsTimeline = (catchItems = []) => {
             if (!eventsListEl || !eventsScrollEl) return;
@@ -12862,7 +13132,11 @@
                 tieId: String(c?.id || c?.ts || ''),
                 timeLabel: formatTimeLabelForTripDetail(ms),
                 main: c?.species || '(魚種不明)',
-                photo: c?.photo || ''
+                photo: c?.photo || '',
+                photoFallback: c?.photoFallback || '',
+                size: c?.size,
+                tideTrend: c?.tideTrend,
+                tideLevel: c?.tideLevel
               });
             });
 
@@ -12922,13 +13196,33 @@
                     kind: entry.kind,
                     index: entryIndex,
                     species: entry.main || ''
+                  },
+                  {
+                    fallbackUrl: entry.photoFallback ? resolvePhotoUrl(entry.photoFallback) : ''
                   }
                 );
+                const info = document.createElement('div');
+                info.className = 'min-w-0';
                 const main = document.createElement('div');
-                main.className = 'timeline-main';
+                main.className = 'timeline-main timeline-catch-name';
                 main.textContent = entry.main;
+                if (entry.size !== '' && entry.size != null) main.textContent += ` ${entry.size}cm`;
+                info.appendChild(main);
+                const tide = document.createElement('div');
+                tide.className = 'timeline-catch-tide';
+                if (entry.tideTrend) {
+                  const trend = document.createElement('span');
+                  trend.textContent = entry.tideTrend;
+                  tide.appendChild(trend);
+                }
+                if (entry.tideLevel !== '' && entry.tideLevel != null) {
+                  const level = document.createElement('span');
+                  level.textContent = `潮位 ${entry.tideLevel}cm`;
+                  tide.appendChild(level);
+                }
+                if (tide.childElementCount) info.appendChild(tide);
                 wrap.appendChild(thumb);
-                wrap.appendChild(main);
+                wrap.appendChild(info);
                 content.appendChild(wrap);
               } else {
                 const main = document.createElement('div');
@@ -12949,27 +13243,18 @@
             });
           };
 
-          const catchesRequestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-          if (listEl) {
-            listEl.dataset.requestId = catchesRequestId;
-            listEl.innerHTML = '';
-            delete listEl.dataset.loaded;
+          if (eventsLoadingEl) {
+            eventsLoadingEl.textContent = '読み込み中...';
+            eventsLoadingEl.classList.remove('hidden');
           }
-          if (loadingEl) {
-            loadingEl.textContent = '読み込み中...';
-            loadingEl.classList.remove('hidden');
-          }
-
-          if (listEl.dataset.loaded === '1') return; // 二重ロード防止
-
           try{
-            const rowsCResult = await loadSheetViaGAS('Catches', SHEET_ID);
-            const rowsC = rowsCResult?.data || [];
+            const rowsC = await ensureCatchesCache();
             const hs = rowsC[0].map(h=>String(h||'').trim());
             const cTrip   = hs.indexOf('tripId');
             const cSpec   = hs.indexOf('species');
             const cTime   = hs.indexOf('timestamp');
             const cSize   = hs.indexOf('size_cm');
+            const cPhotoId = hs.indexOf('photo_file_id');
             const cUrl    = hs.indexOf('photo_view_url');
             const cThumb  = hs.indexOf('photo_thumb_url');
             const cTrend  = hs.indexOf('tide_trend');
@@ -12982,8 +13267,9 @@
               items.push({
                 species: rr[cSpec] || '',
                 ts: rr[cTime] || '',
-                size: rr[cSize] || '',
-                photo: rr[cThumb] || rr[cUrl] || '',
+                size: rr[cSize] ?? '',
+                photo: catchPhotoSource(rr[cPhotoId], rr[cThumb], rr[cUrl]),
+                photoFallback: rr[cThumb] || rr[cUrl] || '',
                 tideTrend: rr[cTrend] || '',
                 tideLevel: rr[cTideLv]
               });
@@ -12995,71 +13281,32 @@
               photos: items.map((x, idx) => ({ idx, species: x.species || '', photo: x.photo || '' }))
             });
 
-            if (listEl && listEl.dataset.requestId !== catchesRequestId) return;
-
+            if (eventsListEl.dataset.requestId !== catchesRequestId) return;
             renderTripEventsTimeline(items);
-
-            if (loadingEl) loadingEl.remove();
-            if (!items.length){
-              const empty = document.createElement('div');
-              empty.className = 'text-sm text-slate-500';
-              empty.textContent = '該当する釣果はありません。';
-              listEl.innerHTML = '';
-              listEl.appendChild(empty);
-              listEl.dataset.loaded = '1';
-            }else{
-              listEl.innerHTML = '';
-              items.forEach((c, itemIndex)=>{
-                const card = document.createElement('div');
-                card.className = 'rounded-lg bg-slate-900 border border-slate-800 py-3 px-1.5 flex gap-3 items-start';
-                const img = document.createElement('img');
-                img.className = 'w-20 h-20 object-cover rounded-lg bg-slate-950';
-                const resolvedCardUrl = resolvePhotoUrl(c.photo) || '';
-                detailImageQueue.enqueue(
-                  img,
-                  resolvedCardUrl,
-                  {
-                    tripId: thisTripId,
-                    section: 'trip-catches-card-list',
-                    index: itemIndex,
-                    species: c.species || ''
-                  }
-                );
-                img.alt = 'photo';
-                card.appendChild(img);
-
-                const info = document.createElement('div');
-                info.className = 'flex-1 min-w-0';
-                info.innerHTML = `
-                  <div class="font-semibold truncate">
-                    ${c.species||'(魚種不明)'} ${c.size?`<span class="text-sm text-slate-300 ml-1">${c.size} cm</span>`:''}
-                  </div>
-                  <div class="text-xs text-slate-400 mt-0.5">${c.ts ? new Date(c.ts).toLocaleString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : ''}</div>
-                  <div class="mt-1 flex flex-wrap items-center gap-2">
-                    ${c.tideTrend ? pill(c.tideTrend,'emerald') : ''}
-                    ${(c.tideLevel || c.tideLevel===0) ? pill(`${c.tideLevel} cm`, 'violet') : ''}
-                  </div>
-                `;
-                card.appendChild(info);
-                listEl.appendChild(card);
-              });
-              listEl.dataset.loaded = '1';
-            }
+            eventsListEl.dataset.loaded = '1';
           }catch(e){
-            if (listEl && listEl.dataset.requestId !== catchesRequestId) return;
+            if (eventsListEl.dataset.requestId !== catchesRequestId) return;
             renderTripEventsTimeline([]);
-            if (loadingEl) {
-              loadingEl.textContent = '読み込みに失敗しました。';
-            } else {
-              console.warn('[TripCard] loadingEl is missing while handling error:', e?.message || e);
+            console.warn('[TripCard] Failed to load catches:', e?.message || e);
+            if (eventsLoadingEl) {
+              eventsLoadingEl.textContent = '釣果の読み込みに失敗しました。詳細を開き直すと再試行できます。';
+              eventsLoadingEl.classList.remove('hidden');
             }
+          } finally {
+            if (eventsListEl.dataset.requestId === catchesRequestId) delete eventsListEl.dataset.loading;
           }
         });
 
-        tripListFragment.appendChild(wrap);
+        cards.push(wrap);
       }
 
-      tripListEl.replaceChildren(tripListFragment);
+      if (generation !== listCacheGeneration) throw new Error('一覧が更新されたため再読み込みが必要です');
+      cards.forEach((card, index) => {
+        if (tripListEl.children[index] !== card) {
+          tripListEl.insertBefore(card, tripListEl.children[index] || null);
+        }
+      });
+      while (tripListEl.children.length > cards.length) tripListEl.lastElementChild.remove();
     }
 
     btnLoadMoreTrips && (btnLoadMoreTrips.onclick = async () => {
@@ -13090,7 +13337,7 @@
           return;
         }
 
-        await validateTripPage(rows, { refresh: true });
+        await validateTripPage(rows);
         const appended = rows.slice(1);
         const nextHeader = currentTripsHeader.length ? currentTripsHeader : rows[0];
         const nextRows = currentTripsRows.concat(appended);
@@ -13113,84 +13360,6 @@
         tripsLoading = false;
       }
     });
-
-    // 既存の一覧カード見た目に寄せて小さめカードを生成
-    function renderCatchMiniCardsForTrip(tripId, catchesRows){
-      const headers = catchesRows[0];
-      const cidx = {
-        tripId: hIdx(headers,'tripId'),
-        ts:     hIdx(headers,'timestamp'),
-        sp:     hIdx(headers,'species'),
-        size:   hIdx(headers,'size_cm'),
-            photo:  hIdx(headers,'photo_thumb_url') >=0 ? hIdx(headers,'photo_thumb_url')
-              : hIdx(headers,'photo_view_url'),
-        tideName:  hIdx(headers,'tide_name'),
-        tideTrend: hIdx(headers,'tide_trend'),
-        tideLevel: hIdx(headers,'tide_level_cm'),
-      };
-
-      const wrap = document.createElement('div');
-      wrap.className = 'grid sm:grid-cols-2 gap-3';
-
-      for (let i=1;i<catchesRows.length;i++){
-        const r = catchesRows[i];
-        if (String(r[cidx.tripId]||'') !== String(tripId)) continue;
-
-        const card = document.createElement('div');
-        card.className = 'rounded-xl bg-slate-900 border border-slate-800 p-3 flex gap-3 items-start';
-
-        const img = document.createElement('img');
-        img.className = 'w-20 h-20 object-cover rounded-lg border border-slate-800 bg-slate-950';
-        img.alt = 'photo';
-        setImageSrcWithDiagnostics(
-          img,
-          resolvePhotoUrl(r[cidx.photo] || '') || '',
-          {
-            section: 'trip-mini-cards',
-            tripId,
-            catchIndex: i
-          },
-          {
-            maxRetries: 2,
-            placeholderUrl: NO_PHOTO_THUMB
-          }
-        );
-        card.appendChild(img);
-
-        const info = document.createElement('div');
-        info.className = 'min-w-0 flex-1';
-        const titleRow = document.createElement('div');
-        titleRow.className = 'flex items-center justify-between gap-2';
-
-        const t = document.createElement('div');
-        t.className = 'font-semibold truncate';
-        t.textContent = r[cidx.sp] || '(魚種不明)';
-        const sz = document.createElement('span');
-        sz.className = 'text-sm text-slate-300';
-        if (r[cidx.size] || r[cidx.size]===0) sz.textContent = `${r[cidx.size]} cm`;
-        titleRow.appendChild(t); titleRow.appendChild(sz);
-        info.appendChild(titleRow);
-
-        const meta = document.createElement('div');
-        meta.className = 'mt-1 text-sm text-slate-300';
-        const ts = r[cidx.ts] ? new Date(r[cidx.ts]).toLocaleString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
-        meta.textContent = ts;
-        info.appendChild(meta);
-
-        const cond = document.createElement('div');
-        cond.className = 'mt-1 flex flex-wrap items-center gap-2';
-        const tn = r[cidx.tideName]; const tt = r[cidx.tideTrend]; const tl = r[cidx.tideLevel];
-        if (tn){ const b=document.createElement('span'); b.className='px-2 py-0.5 rounded-full text-[11px] border border-sky-700/60 bg-sky-900/30'; b.textContent=tn; cond.appendChild(b); }
-        if (tt){ const b=document.createElement('span'); b.className='px-2 py-0.5 rounded-full text-[11px] border border-emerald-700/60 bg-emerald-900/30'; b.textContent=tt; cond.appendChild(b); }
-        if (tl||tl===0){ const b=document.createElement('span'); b.className='px-2 py-0.5 rounded-full text-[11px] border border-violet-700/60 bg-violet-900/30'; b.textContent=`${tl} cm`; cond.appendChild(b); }
-        info.appendChild(cond);
-
-        card.appendChild(info);
-        wrap.appendChild(card);
-      }
-      return wrap;
-    }
-
 
     // ===== アクション =====
     function setTripLocationCandidate(candidate, candidates) {
@@ -15540,6 +15709,9 @@
 
         await sendVerifiedTrip(payload);
         verified = true;
+        refreshListsAfterChange().catch(error => {
+          showError('保存は完了しましたが、一覧を更新できませんでした。再読み込みしてください: ' + (error?.message || error));
+        });
         clearSavedTideCache(draft);
         await saveDraft(draft);
         await removeUnsentTripEditState(draft);
@@ -15797,13 +15969,22 @@
         }
 
         const result = await response.json();
-        hideUploadingOverlay();
 
         if (result.ok) {
+          let cacheError = null;
+          try {
+            await removeDeletedTripFromSessionCaches(tripId, result.deleted);
+          } catch (error) {
+            cacheError = error;
+          }
+          hideUploadingOverlay();
           showSuccess(
             `✅ 釣行を削除しました\n` +
             `削除: 釣行 ${result.deleted?.trips || 0} / 釣果 ${result.deleted?.catches || 0}`
           );
+          if (cacheError) {
+            showError('削除は完了しましたが、一覧を更新できませんでした。再読み込みしてください: ' + (cacheError?.message || cacheError));
+          }
           
           LOG.app('[deleteTrip] success', {
             tripId,
@@ -15824,6 +16005,7 @@
             showView('home');
           }, 500);
         } else {
+          hideUploadingOverlay();
           showError(`削除に失敗しました: ${result.error || '不明なエラー'}`);
           LOG.app('[deleteTrip] API returned error', result);
         }
@@ -16940,9 +17122,183 @@
     // ===== Catches キャッシュ =====
     async function ensureCatchesCache(){
       if (catchesCache) return catchesCache;
+      const generation = listCacheGeneration;
       const result = await loadSheetViaGAS(SHEET_NAME, SHEET_ID);
+      if (generation !== listCacheGeneration) throw new Error('釣果一覧が更新されたため再読み込みが必要です');
       catchesCache = result?.data || [];
       return catchesCache;
+    }
+
+    async function removeDeletedTripFromSessionCaches(tripId, deleted) {
+      const id = String(tripId || '').trim();
+      const previousRefresh = listRefreshPromise;
+      const update = (async () => {
+        if (!id || !Number.isInteger(deleted?.trips) || deleted.trips < 0
+            || !Number.isInteger(deleted?.catches) || deleted.catches < 0) {
+          throw new Error('削除結果を確認できません');
+        }
+        const deadline = Date.now() + 30000;
+        if (previousRefresh) {
+          let timer;
+          try {
+            await Promise.race([
+              previousRefresh,
+              new Promise((resolve, reject) => {
+                timer = setTimeout(() => reject(new Error('一覧の更新が終了しませんでした')), 30000);
+              })
+            ]);
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+        while (tripsLoading || catchesLoading) {
+          if (Date.now() >= deadline) throw new Error('読み込み中の処理が終了しませんでした');
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+
+        const tripIndex = tripsCache?.length ? hIdx(tripsCache[0], 'tripId') : -1;
+        const catchIndex = catchesCache?.length ? hIdx(catchesCache[0], 'tripId') : -1;
+        const lastCatchIndex = lastRows?.length ? hIdx(lastRows[0], 'tripId') : -1;
+        if ((tripsCache?.length && tripIndex < 0) || (catchesCache?.length && catchIndex < 0)
+            || (lastRows?.length > 1 && lastCatchIndex < 0)) {
+          throw new Error('一覧の釣行ID列を確認できません');
+        }
+
+        ++listCacheGeneration;
+        invalidateTripImages(id);
+        tripRawMemoryCache.delete(id);
+        confirmedTripRawCache.delete(id);
+        delete tripsById[id];
+
+        const tripCards = Array.from(tripListEl.children).filter(card => card.__tripId === id);
+        const catchCards = Array.from(remoteCatchList.children)
+          .filter(card => String(card.__catchItem?.tripId || '') === id);
+        tripCards.forEach(card => card.remove());
+        catchCards.forEach(card => card.remove());
+        remoteListItems = remoteListItems.filter(item => String(item.tripId || '') !== id);
+        Array.from(remoteCatchList.children).forEach((card, index) => {
+          card.__catchCacheKey = JSON.stringify([index, card.__catchItem]);
+        });
+
+        if (tripsCache?.length) {
+          const removed = currentTripsRows.filter(row => String(row[tripIndex]) === id).length;
+          currentTripsRows = currentTripsRows.filter(row => String(row[tripIndex]) !== id);
+          allTripsItems = allTripsItems.filter(row => String(row[tripIndex]) !== id);
+          tripsCache = [tripsCache[0], ...currentTripsRows];
+          tripsServerOffset = Math.max(0, tripsServerOffset - removed);
+          tripsTotalCount = Math.max(currentTripsRows.length, tripsTotalCount - Math.max(deleted.trips, removed));
+          tripsHasMore = tripsServerOffset < tripsTotalCount;
+          if (isTripsFilterActive()) tripsFilteredDisplayLimit = Math.max(0, tripsFilteredDisplayLimit - tripCards.length);
+          const filtered = filterAndSortTrips(allTripsItems);
+          updateTripCountStatus(filtered.length, tripsTotalCount);
+          updateLoadMoreTripsButton(filtered.length);
+        }
+        if (catchesCache?.length) {
+          catchesCache = [catchesCache[0], ...catchesCache.slice(1).filter(row => String(row[catchIndex]) !== id)];
+        }
+        if (lastRows?.length && lastCatchIndex >= 0) {
+          lastRows = [lastRows[0], ...lastRows.slice(1).filter(row => String(row[lastCatchIndex]) !== id)];
+        }
+        if (hasLoadedOnce) {
+          const removed = currentCatchListItems.filter(item => String(item.tripId || '') === id).length;
+          currentCatchListItems = currentCatchListItems.filter(item => String(item.tripId || '') !== id);
+          allCatchItems = allCatchItems.filter(item => String(item.tripId || '') !== id);
+          catchesServerOffset = Math.max(0, catchesServerOffset - removed);
+          catchesTotalCount = Math.max(currentCatchListItems.length, catchesTotalCount - Math.max(deleted.catches, removed));
+          catchesHasMore = catchesServerOffset < catchesTotalCount;
+          if (isCatchFilterActive()) catchesFilteredDisplayLimit = Math.max(0, catchesFilteredDisplayLimit - catchCards.length);
+          const filtered = filterAndSortCatches(currentCatchListItems);
+          updateCatchCount(catchesTotalCount, filtered.length);
+          updateLoadMoreCatchesButton(filtered.length);
+        }
+        closeTripDetailModal();
+        closeCatchDetailModal();
+      })();
+      listRefreshPromise = update;
+      try {
+        await update;
+        listRefreshIntent = null;
+      } catch (error) {
+        ++listCacheGeneration;
+        invalidateTripImages(id);
+        tripRawMemoryCache.clear();
+        confirmedTripRawCache.clear();
+        tripsById = {};
+        tripsCache = null;
+        catchesCache = null;
+        hasLoadedOnce = false;
+        tripListEl.replaceChildren();
+        remoteCatchList.replaceChildren();
+        closeTripDetailModal();
+        closeCatchDetailModal();
+        tripStatus.textContent = '一覧を再読み込みしてください';
+        sheetStatus.textContent = '一覧を再読み込みしてください';
+        if (btnLoadMoreTrips) btnLoadMoreTrips.classList.add('hidden');
+        if (btnLoadMoreCatches) btnLoadMoreCatches.classList.add('hidden');
+        throw error;
+      } finally {
+        if (listRefreshPromise === update) listRefreshPromise = null;
+      }
+    }
+
+    async function refreshListsAfterChange(options = {}) {
+      if (options.clearImages) clearSessionImages();
+      const previous = listRefreshIntent;
+      const intent = {
+        trips: !!options.forceTrips || !!tripsCache || tripsLoading || !!previous?.trips,
+        catches: !!options.forceCatches || hasLoadedOnce || catchesLoading || !!previous?.catches,
+        tripCount: Math.max(tripListEl.children.length, previous?.tripCount || 0),
+        catchCount: Math.max(remoteCatchList.children.length, previous?.catchCount || 0)
+      };
+      listRefreshIntent = intent;
+      const generation = ++listCacheGeneration;
+      catchesCache = null;
+      tripRawMemoryCache.clear();
+      confirmedTripRawCache.clear();
+      tripsById = {};
+      tripsCache = null;
+      hasLoadedOnce = false;
+      if (intent.trips) {
+        tripListEl.replaceChildren();
+        tripStatus.textContent = '一覧を更新中...';
+        closeTripDetailModal();
+      }
+      if (intent.catches) {
+        remoteCatchList.replaceChildren();
+        lastRows = null;
+        allCatchItems = [];
+        currentCatchListItems = [];
+        sheetStatus.textContent = '一覧を更新中...';
+        closeCatchDetailModal();
+      }
+
+      const refresh = (async () => {
+        const deadline = Date.now() + 30000;
+        while (tripsLoading || catchesLoading) {
+          if (Date.now() >= deadline) throw new Error('読み込み中の処理が終了しませんでした');
+          await new Promise(resolve => setTimeout(resolve, 50));
+          if (generation !== listCacheGeneration) return;
+        }
+        if (generation !== listCacheGeneration) return;
+        const results = await Promise.allSettled([
+          intent.trips ? loadTrips({ count: intent.tripCount, throwOnError: true }) : Promise.resolve(),
+          intent.catches ? loadCatches({ count: intent.catchCount, throwOnError: true }) : Promise.resolve()
+        ]);
+        if (generation !== listCacheGeneration) return;
+        const failures = results.filter(result => result.status === 'rejected');
+        if (failures.length) throw new Error(failures.map(result => result.reason?.message || String(result.reason)).join(' / '));
+      })();
+      listRefreshPromise = refresh;
+      let completed = false;
+      try {
+        await refresh;
+        completed = true;
+      } finally {
+        if (listRefreshPromise === refresh) {
+          listRefreshPromise = null;
+          if (completed) listRefreshIntent = null;
+        }
+      }
     }
 
     function openManualTripForm(arg){
@@ -20250,130 +20606,161 @@
       };
     }
 
-    function setRowValueByHeader(headers, row, headerName, value) {
-      const idx = headers.findIndex(h => String(h || '').trim() === headerName);
-      if (idx >= 0) row[idx] = value;
-    }
+    async function applyEditedTripToSessionCaches(tripId) {
+      const id = String(tripId || '').trim();
+      if (!id) throw new Error('更新対象の釣行IDがありません');
+      const previousRaw = tripRawMemoryCache.get(id) ||
+        (String(tripEditOriginalRaw?.tripId || '') === id ? tripEditOriginalRaw : null);
+      const generation = ++listCacheGeneration;
+      invalidateTripImages(id);
 
-    function buildCatchCacheRow(headers, catchData, tripId) {
-      const row = new Array(headers.length).fill('');
-      const c = catchData || {};
-      const water = c.water_temp || null;
+      const refresh = (async () => {
+        const deadline = Date.now() + 30000;
+        while (tripsLoading || catchesLoading) {
+          if (Date.now() >= deadline) throw new Error('読み込み中の処理が終了しませんでした');
+          await new Promise(resolve => setTimeout(resolve, 50));
+          if (generation !== listCacheGeneration) return;
+        }
+        await configInitPromise;
+        if (generation !== listCacheGeneration) return;
+        const worker = String(CONFIG.API.FISHING_TRIP_API_WORKER || '').replace(/\/$/, '');
+        if (!worker) throw new Error('釣行の取得先が設定されていません');
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 15000);
+        let snapshot;
+        try {
+          const response = await fetch(worker + '/api/tripSnapshot', {
+            method: 'POST',
+            signal: controller.signal,
+            headers: { 'Content-Type': 'application/json', 'X-Auth-Token': CONFIG.API.WORKERS_AUTH_TOKEN || '' },
+            body: JSON.stringify({ tripId: id })
+          });
+          snapshot = await response.json();
+          if (!response.ok || !snapshot?.ok) throw new Error(snapshot?.error || `HTTP ${response.status}`);
+        } finally {
+          clearTimeout(timer);
+        }
+        if (generation !== listCacheGeneration) return;
 
-      setRowValueByHeader(headers, row, 'tripId', tripId || '');
-      setRowValueByHeader(headers, row, 'catchId', c.id || c.catchId || '');
-      setRowValueByHeader(headers, row, 'timestamp', c.timestamp || '');
-      setRowValueByHeader(headers, row, 'species', c.species || '');
-      setRowValueByHeader(headers, row, 'size_cm', c.size_cm ?? '');
-      setRowValueByHeader(headers, row, 'weight_g', c.weight_g ?? '');
-      setRowValueByHeader(headers, row, 'method', c.method || '');
-
-      setRowValueByHeader(headers, row, 'wx_temp', c.wx_temp ?? '');
-      setRowValueByHeader(headers, row, 'wx_wind_speed', c.wx_wind_speed ?? '');
-      setRowValueByHeader(headers, row, 'wx_wind_deg', c.wx_wind_deg ?? '');
-      setRowValueByHeader(headers, row, 'wx_main', c.wx_main ?? '');
-      setRowValueByHeader(headers, row, 'wx_desc', c.wx_desc ?? '');
-
-      setRowValueByHeader(headers, row, 'tide_level_cm', c.tide_level_cm ?? '');
-      setRowValueByHeader(headers, row, 'tide_trend', c.tide_trend ?? '');
-      setRowValueByHeader(headers, row, 'tide_name', c.tide_name ?? '');
-      setRowValueByHeader(headers, row, 'tide_harbor_name', c.tide_harbor_name ?? '');
-      setRowValueByHeader(headers, row, 'tide_high_times', c.tide_high_times ?? '');
-      setRowValueByHeader(headers, row, 'tide_low_times', c.tide_low_times ?? '');
-
-      setRowValueByHeader(headers, row, 'location_name', c.location_name ?? '');
-      setRowValueByHeader(headers, row, 'location_source', c.location_source ?? '');
-      setRowValueByHeader(headers, row, 'location_lat', c.location_lat ?? c.exif_lat ?? '');
-      setRowValueByHeader(headers, row, 'location_lng', c.location_lng ?? c.exif_lng ?? '');
-
-      setRowValueByHeader(headers, row, 'water_temp_c', c.water_temp_c ?? water?.temperature_c ?? '');
-      setRowValueByHeader(headers, row, 'water_temp_point', c.water_temp_point ?? water?.point_name ?? '');
-      setRowValueByHeader(headers, row, 'water_temp_time', c.water_temp_time ?? water?.date ?? '');
-
-      setRowValueByHeader(headers, row, 'photo_file_id', c.photoFileId || '');
-      setRowValueByHeader(headers, row, 'photo_view_url', c.photoDriveUrl || '');
-      setRowValueByHeader(headers, row, 'photo_thumb_url', c.photoDriveThumbUrl || '');
-
-      setRowValueByHeader(headers, row, 'exif_date', c.exif_date ?? '');
-      setRowValueByHeader(headers, row, 'exif_date_formatted', c.exif_date_formatted ?? '');
-      setRowValueByHeader(headers, row, 'exif_lat', c.exif_lat ?? '');
-      setRowValueByHeader(headers, row, 'exif_lng', c.exif_lng ?? '');
-      return row;
-    }
-
-    async function applyEditedTripToSessionCaches(editedDraft, latestRawPayload) {
-      const tripId = String(editedDraft?.tripId || '').trim();
-      if (!tripId) return;
-
-      if (latestRawPayload && typeof latestRawPayload === 'object') {
-        tripRawMemoryCache.set(tripId, latestRawPayload);
-      }
-
-      if (Array.isArray(tripsCache) && tripsCache.length > 1) {
-        const headers = tripsCache[0] || [];
-        const tripIdIdx = headers.findIndex(h => String(h || '').trim() === 'tripId');
-        const rowIndex = tripIdIdx >= 0
-          ? tripsCache.findIndex((row, idx) => idx > 0 && String(row?.[tripIdIdx] || '') === tripId)
-          : -1;
-
-        if (rowIndex >= 1) {
-          const row = Array.isArray(tripsCache[rowIndex]) ? tripsCache[rowIndex].slice() : [];
-          setRowValueByHeader(headers, row, 'status', editedDraft.status || 'ended');
-          setRowValueByHeader(headers, row, 'startedAt', editedDraft.startedAt || '');
-          setRowValueByHeader(headers, row, 'endedAt', editedDraft.endedAt || '');
-          setRowValueByHeader(headers, row, 'pos_lat', editedDraft.lat ?? '');
-          setRowValueByHeader(headers, row, 'pos_lng', editedDraft.lng ?? '');
-          setRowValueByHeader(headers, row, 'memo', editedDraft.memo ?? '');
-          setRowValueByHeader(headers, row, 'catches_count', Array.isArray(editedDraft.catches) ? editedDraft.catches.length : 0);
-          setRowValueByHeader(headers, row, 'water_temp_c', editedDraft.start_water_temp?.temperature_c ?? '');
-          setRowValueByHeader(headers, row, 'water_temp_point', editedDraft.start_water_temp?.point_name ?? '');
-          setRowValueByHeader(headers, row, 'water_temp_time', editedDraft.start_water_temp?.date ?? '');
-          setRowValueByHeader(headers, row, 'start_temp', editedDraft.start_weather?.temp ?? '');
-          setRowValueByHeader(headers, row, 'start_wind_speed', editedDraft.start_weather?.wind_speed ?? '');
-          setRowValueByHeader(headers, row, 'start_wind_deg', editedDraft.start_weather?.wind_deg ?? '');
-          setRowValueByHeader(headers, row, 'start_weather_main', editedDraft.start_weather?.weather_main ?? '');
-          setRowValueByHeader(headers, row, 'start_weather_desc', editedDraft.start_weather?.weather_description ?? '');
-          setRowValueByHeader(headers, row, 'end_temp', editedDraft.end_weather?.temp ?? '');
-          setRowValueByHeader(headers, row, 'end_wind_speed', editedDraft.end_weather?.wind_speed ?? '');
-          setRowValueByHeader(headers, row, 'end_wind_deg', editedDraft.end_weather?.wind_deg ?? '');
-          setRowValueByHeader(headers, row, 'end_weather_main', editedDraft.end_weather?.weather_main ?? '');
-          setRowValueByHeader(headers, row, 'end_weather_desc', editedDraft.end_weather?.weather_description ?? '');
-          if (latestRawPayload && typeof latestRawPayload === 'object') {
-            setRowValueByHeader(headers, row, 'raw_json', JSON.stringify(latestRawPayload));
-          }
-          tripsCache[rowIndex] = row;
+        const trips = snapshot.trips;
+        const catches = snapshot.catches;
+        if (String(snapshot.tripId || '') !== id || !Array.isArray(trips) || trips.length !== 2
+            || !trips.every(Array.isArray) || !Array.isArray(catches) || !catches.length
+            || !catches.every(Array.isArray)) {
+          throw new Error('釣行の応答形式が不正です');
+        }
+        const tripIdIndex = hIdx(trips[0], 'tripId');
+        const countIndex = hIdx(trips[0], 'catches_count');
+        const catchTripIndex = hIdx(catches[0], 'tripId');
+        const count = Number(trips[1][countIndex]);
+        if (tripIdIndex < 0 || countIndex < 0 || catchTripIndex < 0
+            || String(trips[1][tripIdIndex]) !== id || !Number.isInteger(count) || count < 0
+            || catches.length - 1 !== count
+            || catches.slice(1).some(row => String(row[catchTripIndex]) !== id)
+            || String(snapshot.raw?.tripId || '') !== id || !Array.isArray(snapshot.raw.catches)
+            || snapshot.raw.catches.length !== count) {
+          throw new Error('釣行と釣果の内容を確認できません');
+        }
+        const sameHeaders = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        if ((tripsCache && !sameHeaders(tripsCache[0], trips[0]))
+            || (catchesCache && !sameHeaders(catchesCache[0], catches[0]))
+            || (hasLoadedOnce && lastHeaders.length && !sameHeaders(lastHeaders, catches[0]))) {
+          throw new Error('一覧の列構成が変更されています');
+        }
+        if (tripsCache && !catchesCache) throw new Error('釣果一覧のキャッシュを確認できません');
+        if (hasLoadedOnce && !lastHeaders.length) {
+          lastHeaders = catches[0];
+          lastRows = null;
+          setupMapping(lastHeaders);
         }
 
-        currentTripsHeader = tripsCache[0];
-        currentTripsRows = tripsCache.slice(1);
-        allTripsItems = currentTripsRows.slice();
-      }
-
-      if (Array.isArray(catchesCache) && catchesCache.length > 0) {
-        const headers = catchesCache[0] || [];
-        const tripIdIdx = headers.findIndex(h => String(h || '').trim() === 'tripId');
-        if (tripIdIdx >= 0) {
-          const keepRows = catchesCache.slice(1).filter(row => String(row?.[tripIdIdx] || '') !== tripId);
-          const sourceCatches = Array.isArray(latestRawPayload?.catches)
-            ? latestRawPayload.catches
-            : (Array.isArray(editedDraft.catches) ? editedDraft.catches : []);
-          const newRows = sourceCatches.map(c => buildCatchCacheRow(headers, c, tripId));
-          catchesCache = [headers, ...keepRows, ...newRows];
-
-          try {
-            allCatchItems = mapRowsToItems(catchesCache);
-          } catch (err) {
-            console.warn('[TripEditCache] catches list rebuild failed:', err?.message || err);
+        let updatedCatches = null;
+        if (catchesCache) {
+          updatedCatches = [catchesCache[0],
+            ...catchesCache.slice(1).filter(row => String(row[catchTripIndex]) !== id),
+            ...catches.slice(1)];
+        }
+        let updatedItems = null;
+        let updatedTotal = catchesTotalCount;
+        let updatedRows = null;
+        delete tripsById[id];
+        if (hasLoadedOnce && lastHeaders.length) {
+          const keepCount = isCatchFilterActive() ? Infinity : (currentCatchListItems.length || CATCHES_PAGE_SIZE);
+          if (updatedCatches) {
+            const ordered = updatedCatches.slice(1).reverse();
+            updatedRows = [lastHeaders, ...ordered.slice(0, keepCount)];
+            updatedItems = mapRowsToItems(updatedRows);
+            updatedTotal = ordered.length;
+          } else {
+            if (!Array.isArray(previousRaw?.catches)) {
+              throw new Error('更新前の釣果件数を確認できません');
+            }
+            const newRows = [lastHeaders, ...catches.slice(1).reverse()];
+            updatedItems = [...mapRowsToItems(newRows),
+              ...currentCatchListItems.filter(item => String(item.tripId) !== id)].slice(0, keepCount);
+            updatedTotal = catchesTotalCount - previousRaw.catches.length + count;
+            if (updatedTotal < updatedItems.length) throw new Error('釣果一覧の件数を確認できません');
+            if (lastRows) {
+              updatedRows = [lastHeaders, ...newRows.slice(1),
+                ...lastRows.slice(1).filter(row => String(row[catchTripIndex]) !== id)]
+                .slice(0, Math.min(lastRows.length, updatedItems.length + 1));
+            }
           }
         }
-      }
 
-      if (Array.isArray(tripsCache) && tripsCache.length > 1) {
-        const filtered = filterAndSortTrips(allTripsItems);
-        await renderTripsList([tripsCache[0], ...filtered]);
-        const total = tripsTotalCount || allTripsItems.length;
-        updateTripCountStatus(filtered.length, total);
-        updateTripsFilterButtonState();
+        tripRawMemoryCache.set(id, snapshot.raw);
+        confirmedTripRawCache.add(id);
+        if (updatedCatches) catchesCache = updatedCatches;
+        if (tripsCache) {
+          const replace = row => String(row[tripIdIndex]) === id ? trips[1] : row;
+          currentTripsRows = currentTripsRows.map(replace);
+          allTripsItems = allTripsItems.map(replace);
+          tripsCache = [tripsCache[0], ...currentTripsRows];
+          const filtered = filterAndSortTrips(allTripsItems);
+          const visible = isTripsFilterActive() ? filtered.slice(0, tripsFilteredDisplayLimit) : filtered;
+          await renderTripsList([tripsCache[0], ...visible], { refreshTripIds: new Set([id]) });
+          updateTripCountStatus(filtered.length, tripsTotalCount);
+          updateTripsFilterButtonState();
+          updateLoadMoreTripsButton(filtered.length);
+        }
+        if (updatedItems) {
+          if (updatedRows) lastRows = updatedRows;
+          currentCatchListItems = updatedItems;
+          allCatchItems = updatedItems.slice();
+          catchesTotalCount = updatedTotal;
+          catchesServerOffset = updatedItems.length;
+          catchesHasMore = catchesServerOffset < catchesTotalCount;
+          const filtered = filterAndSortCatches(updatedItems);
+          const visible = isCatchFilterActive() ? filtered.slice(0, catchesFilteredDisplayLimit) : filtered;
+          renderRemoteList(visible, { refreshTripIds: new Set([id]) });
+          updateCatchCount(catchesTotalCount, filtered.length);
+          updateLoadMoreCatchesButton(filtered.length);
+        }
+      })();
+      listRefreshPromise = refresh;
+      try {
+        await refresh;
+      } catch (error) {
+        if (generation !== listCacheGeneration) return;
+        tripRawMemoryCache.delete(id);
+        confirmedTripRawCache.delete(id);
+        catchesCache = null;
+        tripsCache = null;
+        hasLoadedOnce = false;
+        tripListEl.replaceChildren();
+        remoteCatchList.replaceChildren();
+        closeTripDetailModal();
+        closeCatchDetailModal();
+        tripStatus.textContent = '一覧を再読み込みしてください';
+        sheetStatus.textContent = '一覧を再読み込みしてください';
+        if (btnLoadMoreTrips) btnLoadMoreTrips.classList.add('hidden');
+        if (btnLoadMoreCatches) btnLoadMoreCatches.classList.add('hidden');
+        throw error;
+      } finally {
+        if (listRefreshPromise === refresh) {
+          listRefreshPromise = null;
+          listRefreshIntent = null;
+        }
       }
     }
 
@@ -20647,9 +21034,12 @@
 
       // ★修正：ボタンハンドラ内でオーバーレイは既に表示されているため、ここからはアップロード処理のみ実行
       try {
-        const uploadResult = await uploadTripToSpreadsheet(draft);
+        await uploadTripToSpreadsheet(draft);
         clearSavedTideCache(draft);
-        const editedDraft = draft;
+        applyEditedTripToSessionCaches(draft.tripId).catch(error => {
+          console.error('[TripEditCache] refresh failed:', error);
+          showError('保存は完了しましたが、一覧を更新できませんでした。再読み込みしてください: ' + (error?.message || error));
+        });
         
         const wasEditingPastTrip = !!tripEditPreviousDraft;
         if (!await finishTripEditSession()) {
@@ -20666,10 +21056,6 @@
           draft = { tripId: uuid(), status: 'idle', catches: [], tide_daily_cache: {}, start_water_temp: null, memo: null };
           saveDraft(draft);
         }
-        applyEditedTripToSessionCaches(editedDraft, uploadResult?.payloadUsed || null).catch(error => {
-          console.error('[TripEditCache] refresh failed:', error);
-          showError('保存は完了しましたが、一覧を更新できませんでした。再読み込みしてください: ' + (error?.message || error));
-        });
         alert('釣行データを上書き保存しました');
         
         // ★修正：成功時もボタンを再有効化（汎用関数を使用）
